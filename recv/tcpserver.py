@@ -1,11 +1,13 @@
 import json
 import threading
 import socketserver
-import pymysql
 
-# 数据库操作
-db = pymysql.connect(host="localhost", user="root", passwd="", port=3306, db="liverss")
-cursor = db.cursor()
+import sys
+import os
+
+here = os.path.dirname(__file__)
+sys.path.append(os.path.join(here, ".."))
+import common
 
 
 class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
@@ -14,6 +16,7 @@ class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
 
     def handle(self):
         conn = self.request
+        wconf = None
         while True:
             try:
                 ptr_data = b""
@@ -23,14 +26,26 @@ class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
                     if len(data) == 0 or data[-1] == 0xA:
                         break
 
+                # 从数据库获取微信配置
+                if wconf == None:
+                    common.cursor.execute(
+                        "select * from account where port=%s",
+                        (common.tcpport),
+                    )
+
+                    wconf = common.cursor.fetchone()
+                    if wconf == None:
+                        common.sendWorkwxMsg("端口%d未找到微信账号" % common.tcpport)
+                        sys.exit()
+
                 msg = json.loads(ptr_data)
                 # 收到消息插入数据库
                 content = str(ptr_data, encoding="utf-8")
                 try:
-                    db.ping(reconnect=True)
-                    cursor.execute(
-                        "insert into wrobot(type, content, process) values(%s, %s, 0)",
-                        (msg["type"], content),
+                    common.db.ping(reconnect=True)
+                    common.cursor.execute(
+                        "insert into wrobot(port, type, content, process) values(%s, %s, %s, 0)",
+                        (common.tcpport, msg["type"], content),
                     )
                 except Exception as e:
                     print("插入数据库错误:", e, content)
@@ -51,8 +66,8 @@ class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
 def start_socket_server(
     port: int = 19099, request_handler=ReceiveMsgSocketServer, main_thread: bool = True
 ) -> int or None:
-    ip_port = ("127.0.0.1", port)
-    print("开始监听", "\n")
+    ip_port = ("127.0.0.1", common.tcpport)
+    print("开始监听", port, "\n")
     try:
         s = socketserver.ThreadingTCPServer(ip_port, request_handler)
         if main_thread:

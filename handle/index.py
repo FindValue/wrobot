@@ -4,53 +4,26 @@ import xml.dom.minidom
 import datetime
 import time
 import random
-import pymysql
-import requests
 import os
-from configparser import ConfigParser
+import sys
+import os
 
+here = os.path.dirname(__file__)
+sys.path.append(os.path.join(here, ".."))
+import common
 
-# 读取配置文件
-cfg = ConfigParser()
-dir = os.path.dirname(os.path.abspath(__file__))
-path = os.path.join(dir, "robot.ini")
-cfg.read(path, encoding="UTF-8")
+# 忽略id
+ignoreIds = []
+keys = common.cfg.items("IgnoreIds")
+for k, v in keys:
+    ignoreIds.append(k)
 
-welcome = cfg.get("Message", "welcome")
+# 欢迎语、错误暗号回复、图片发送路径
+welcome = common.cfg.get("Message", "welcome")
 welcome = welcome.replace("\\n", "\n")
-unknown = cfg.get("Message", "unknown")
+unknown = common.cfg.get("Message", "unknown")
 unknown = unknown.replace("\\n", "\n")
-IMG_DIR = cfg.get("Image", "dir")
-domain = cfg.get("Server", "domain")
-robot_url = cfg.get("Server", "robot_url")
-# 数据库操作
-db = pymysql.connect(
-    host=cfg.get("Database", "host"),
-    user=cfg.get("Database", "user"),
-    passwd=cfg.get("Database", "passwd"),
-    port=int(cfg.get("Database", "port")),
-    db=cfg.get("Database", "db"),
-)
-cursor = db.cursor()
-
-
-def _post(url, data):
-    r = requests.post(url, data, headers={"Token-Source": "applets"})
-    return json.loads(r.text)
-
-
-# 发送企微消息
-def sendWorkwxMsg(msg):
-    # TODO 域名切换
-    url = domain + "/wrobot/notification"
-    url = "https://uthrough.com/wrobot/notification"
-    return _post(
-        url,
-        {
-            "pwd": "YCFNVIB98J78EXP0WZRSJMMIKDVIMW6F8KK3TDGMRC17USX4LUC54NFTELFU5FN1",
-            "msg": msg,
-        },
-    )
+IMG_DIR = common.cfg.get("Image", "dir")
 
 
 # 山西
@@ -76,8 +49,8 @@ def sendWorkwxMsg(msg):
 # 解析进群指令
 def parseGroupInfo(pwd):
     pwd = pwd.strip()
-    url = domain + "qrcode/show"
-    r = _post(
+    url = common.notiServer + "qrcode/show"
+    r = common._post(
         url,
         {
             "openid": "true",
@@ -99,6 +72,9 @@ robot_api = {
 }
 
 
+robot_url = common.cfg.get("Wxhelper", "roboturl")
+
+
 # 调用注入接口
 def post_request(number, data):
     url = robot_url + str(number)
@@ -106,7 +82,7 @@ def post_request(number, data):
         print(datetime.datetime.now(), "调用机器人", robot_api[number])
     else:
         print(datetime.datetime.now(), "调用未记录api", number)
-    return _post(url, json.dumps(data))
+    return common._post(url, json.dumps(data))
 
 
 # 发送文本信息
@@ -114,7 +90,7 @@ def textMsg(wxid, msg, id):
     res = post_request(2, {"wxid": wxid, "msg": msg})
     if res["code"] == 0:
         # 0失败 其它成功
-        sendWorkwxMsg("发送文本信息失败:%d" % id)
+        common.sendWorkwxMsg("发送文本信息失败:%d" % id)
     # 发送成功睡眠
     ssec = random.randint(1200, 2000) / 1000
     time.sleep(ssec)
@@ -135,7 +111,7 @@ def publicMsg(url, wxid, id):
         },
     )
     if res["code"] != 0:
-        sendWorkwxMsg("发送公号失败:%d" % id)
+        common.sendWorkwxMsg("发送公号失败:%d" % id)
 
 
 # 小程序
@@ -147,21 +123,21 @@ def appletMsg(appid, wxid, id):
 
 # 完成消息处理
 def finishProcess(wxid, id):
-    cursor.execute(
+    common.cursor.execute(
         "update wrobot set process=1, wxid=%s where id=%s",
         (wxid, id),
     )
 
 
 def groupInfo(obj, id):
-    cursor.execute("select * from wx_group where gid=%s", (obj["fromGroup"]))
-    data = cursor.fetchone()
+    common.cursor.execute("select * from wx_group where gid=%s", (obj["fromGroup"]))
+    data = common.cursor.fetchone()
     if data == None and "@" in obj["fromGroup"]:
         # 获取群名
         res = post_request(55, {"id": obj["fromGroup"]})
         if res["code"] == 1:
-            url = domain + "wechatgroup/id/update"
-            r = _post(
+            url = common.notiServer + "wechatgroup/id/update"
+            r = common._post(
                 url,
                 {
                     "openid": "true",
@@ -170,11 +146,11 @@ def groupInfo(obj, id):
                 },
             )
             if r["code"] != 0:
-                sendWorkwxMsg("群设置错误 %s %s" % (res["name"], r["msg"]))
+                common.sendWorkwxMsg("群设置错误 %s %s" % (res["name"], r["msg"]))
                 pass
-            cursor.execute(
-                "insert into wx_group(gid, name) values(%s, %s)",
-                (obj["fromGroup"], res["name"]),
+            common.cursor.execute(
+                "insert into wx_group(gid, port, name) values(%s, %s, %s)",
+                (obj["fromGroup"], common.tcpport, res["name"]),
             )
     # 消息处理完毕
     finishProcess(obj["fromUser"], id)
@@ -186,7 +162,7 @@ def inviteGroup(obj, id, wxid, msg):
     if res["code"] == 0:
         ginfo = {"gid": res["data"]}
         if type(ginfo["gid"]) != str:
-            sendWorkwxMsg("%d 未找到群：%s" % (id, obj["content"]))
+            common.sendWorkwxMsg("%d 未找到群：%s" % (id, obj["content"]))
             finishProcess(obj["fromUser"], id)
             return 0
         # 获取群人数
@@ -197,13 +173,13 @@ def inviteGroup(obj, id, wxid, msg):
             if wxid not in ids:
                 length = len(ids)
                 if length > 450 and length % 10 == 0:
-                    sendWorkwxMsg("当前群人数 %d %s" % (length, ginfo["gid"]))
-                cursor.execute(
+                    common.sendWorkwxMsg("当前群人数 %d %s" % (length, ginfo["gid"]))
+                common.cursor.execute(
                     "update wx_group set number=%s where gid=%s",
                     (length, ginfo["gid"]),
                 )
                 if length == 500:
-                    sendWorkwxMsg("该群满500:%s" % ginfo["gid"])
+                    common.sendWorkwxMsg("该群满500:%s" % ginfo["gid"])
                     ssec = random.randint(500, 2000) / 1000
                     time.sleep(ssec)
                     return 0
@@ -215,7 +191,7 @@ def inviteGroup(obj, id, wxid, msg):
                     res = post_request(28, data)
                 # res = post_request(59 if length >= 40 else 28, data)
                 if res["code"] != 1:
-                    sendWorkwxMsg("邀请进群失败:%d" % id)
+                    common.sendWorkwxMsg("邀请进群失败:%d" % id)
                 else:
                     if length < 40:
                         time.sleep(random.randint(2200, 3500) / 1000)
@@ -232,16 +208,6 @@ def inviteGroup(obj, id, wxid, msg):
         textMsg(wxid, msg, id)
 
 
-ignoreIds = [
-    "yihuoxu",
-    "wxid_psxtxzt8ha8e21",  # 志愿者
-    "wxid_hn4evt9pmul222",  # 动物园
-    "wxid_2z4wuy84lzho22",  # Fs18404794442
-    "wxid_atm6d8bwh88e22",  # lsj030102
-    "wxid_qhzmor95yygc22",  # 投递信息志愿者
-]
-
-
 # 收到消息
 def recvMsg(obj, id):
     # 当前群消息不处理
@@ -255,7 +221,7 @@ def recvMsg(obj, id):
             textMsg(wxid, "pong", id)
             finishProcess(wxid, id)
             return 1
-        if wxid in ignoreIds:  # 志愿者
+        if wxid in ignoreIds:
             finishProcess(wxid, id)
             return 1
         if "谢" in obj["content"]:
@@ -264,11 +230,11 @@ def recvMsg(obj, id):
             return 1
         # 判断是否打招呼内容
         hello = '"content":"以上是打招呼的内容","fromGroup":"' + obj["fromGroup"] + '"'
-        cursor.execute(
-            "select * from wrobot where content LIKE CONCAT('%%', %s, '%%') AND id>%s AND type=10000",
-            (hello, id),
+        common.cursor.execute(
+            "select * from wrobot where content LIKE CONCAT('%%', %s, '%%') AND id>%s AND type=10000 AND port=%s",
+            (hello, id, common.tcpport),
         )
-        data = cursor.fetchone()
+        data = common.cursor.fetchone()
         if data != None:
             finishProcess(obj["fromUser"], id)
             return 0
@@ -286,11 +252,12 @@ def addFriend(obj, id):
     wxid = root.getAttribute("fromusername")
     # TODO 判断所有号是否已添加用户
     # 判断是否已添加
-    cursor.execute(
-        "select * from wrobot where wxid=%s and type=37 and process=1", (wxid)
+    common.cursor.execute(
+        "select * from wrobot where wxid=%s and type=37 and process=1 and port=%s",
+        (wxid, common.tcpport),
     )
 
-    data = cursor.fetchone()
+    data = common.cursor.fetchone()
     if data != None:
         # 已添加好友
         finishProcess(wxid, id)
@@ -303,12 +270,14 @@ def addFriend(obj, id):
         if res["code"] == 1:
             process = 1
         else:
-            sendWorkwxMsg("添加好友失败:%d" % id)
+            common.sendWorkwxMsg("添加好友失败:%d" % id)
             process = 2  # 添加好友失败
-        cursor.execute(
+        common.cursor.execute(
             "update wrobot set process=%s, wxid=%s where id=%s",
             (process, wxid, id),
         )
+        if process == 2:
+            return
         # 判断进群/发送欢迎语
         time.sleep(random.randint(2200, 3500) / 1000)
         obj = {
@@ -325,7 +294,7 @@ def unprocessMsg(obj):
 
 # 去php接口下载微博图片
 def download_pic():
-    r = requests.get(
+    r = common.requests.get(
         "https://wx1.sinaimg.cn/large/dc0f090bly1hnym51cllyj20u01ux4k3.jpg"
     )
     with open("C:/Users/E/Desktop/wbpic.jpg", "wb") as file_obj:
@@ -343,7 +312,7 @@ def sendPic(obj, id):
         },
     )
     if res["code"] == 0:
-        sendWorkwxMsg("发送图片失败:%d" % id)
+        common.sendWorkwxMsg("发送图片失败:%d" % id)
     finishProcess(obj["gid"], id)
 
 
@@ -353,15 +322,17 @@ def processingMsg():
     pre_id = -1
     while 1:
         # 从数据库读取信息判断
-        cursor.execute("select * from wrobot where process=0 limit 1")
-        data = cursor.fetchone()
+        common.cursor.execute(
+            "select * from wrobot where process=0 and port=%s limit 1", (common.tcpport)
+        )
+        data = common.cursor.fetchone()
         if data != None:
             if pre_id == data[0]:
-                sendWorkwxMsg("重复处理消息 %d" % pre_id)
+                common.sendWorkwxMsg("重复处理消息 %d" % pre_id)
                 break
             pre_id = data[0]
             # 微信消息时间
-            obj = json.loads(data[2])
+            obj = json.loads(data[3])
             tarr = time.strptime(obj["time"], "%Y-%m-%d %H:%M:%S")
             ctime = time.mktime(tarr)
             now = datetime.datetime.now()
@@ -383,7 +354,7 @@ def processingMsg():
                     ssec = random.randint(2000, 3000) / 1000
                 else:
                     # 其它信息暂不处理
-                    cursor.execute(
+                    common.cursor.execute(
                         "update wrobot set process=1 where id=%s",
                         (data[0]),
                     )
@@ -398,7 +369,7 @@ def processingMsg():
 
         # 睡眠时间 3~5
         time.sleep(ssec)
-        db.ping(reconnect=True)
+        common.db.ping(reconnect=True)
 
 
 if __name__ == "__main__":
