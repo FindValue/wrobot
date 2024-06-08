@@ -9,13 +9,17 @@ here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
 import common
 
+lock = threading.Lock()
+
 
 class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
     def handle(self):
+        lock.acquire()
         conn = self.request
+        print("创建连接", conn, "\n")
         wconf = None
         while True:
             try:
@@ -28,6 +32,7 @@ class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
 
                 # 从数据库获取微信配置
                 if wconf == None:
+                    common.db.ping(reconnect=True)
                     common.cursor.execute(
                         "select * from account where port=%s",
                         (common.tcpport),
@@ -41,22 +46,24 @@ class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
                 msg = json.loads(ptr_data)
                 # 收到消息插入数据库
                 content = str(ptr_data, encoding="utf-8")
-                try:
-                    common.db.ping(reconnect=True)
-                    common.cursor.execute(
-                        "insert into wrobot(port, type, content, process) values(%s, %s, %s, 0)",
-                        (common.tcpport, msg["type"], content),
-                    )
-                except Exception as e:
-                    print("插入数据库错误:", e, content)
+                common.db.ping(reconnect=True)
+                common.cursor.execute(
+                    "insert into wrobot(port, type, content, process) values(%s, %s, %s, 0)",
+                    (common.tcpport, msg["type"], content),
+                )
                 ReceiveMsgSocketServer.msg_callback(msg)
 
             except OSError:
                 break
-            except json.JSONDecodeError:
-                pass
+            except json.JSONDecodeError as e:
+                print("JSON错误:", e, "\n")
+            except Exception as e:
+                print("其它错误:", e, "\n", "\n")
+            print("发送数据", conn, "\n")
             conn.sendall("200 OK".encode())
         conn.close()
+        print("关闭当前连接", conn, "\n")
+        lock.release()
 
     @staticmethod
     def msg_callback(msg):
@@ -67,7 +74,7 @@ def start_socket_server(
     port: int = 19099, request_handler=ReceiveMsgSocketServer, main_thread: bool = True
 ) -> int or None:
     ip_port = ("127.0.0.1", common.tcpport)
-    print("开始监听", port, "\n")
+    print("开始监听", common.tcpport, "\n")
     try:
         s = socketserver.ThreadingTCPServer(ip_port, request_handler)
         if main_thread:
