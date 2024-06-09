@@ -26,9 +26,4 @@ ConsoleInject.exe -I 18028 -p C:\Users\admin\Desktop\wxhelper-3.9.2.23-v9\tool\i
 Injector.exe --process-name notepad.exe --inject C:\Temp\myHooks.dll
 ```
 #### 5.调用接口1获取微信信息记录数据库account表中端口
-#### 6.调用接口9启动钩子
-
-
-
-
-TODO 解析群指令按不同微信账号获取
+#### 6.调用接口9启动钩子，修改里面端口号

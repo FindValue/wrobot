@@ -12,6 +12,8 @@ here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
 import common
 
+
+ower = common.cfg.get("Wxhelper", "uid")
 # 忽略id
 ignoreIds = []
 keys = common.cfg.items("IgnoreIds")
@@ -23,8 +25,11 @@ welcome = common.cfg.get("Message", "welcome")
 welcome = welcome.replace("\\n", "\n")
 unknown = common.cfg.get("Message", "unknown")
 unknown = unknown.replace("\\n", "\n")
-IMG_DIR = common.cfg.get("Image", "dir")
+robot_url = common.cfg.get("Wxhelper", "roboturl")
 
+IMG_DIR = common.commoncfg.get("Image", "dir")
+
+notiserver = common.serverdomain + "serviceapi/client/v1/"
 
 # 山西
 # data = [
@@ -49,7 +54,7 @@ IMG_DIR = common.cfg.get("Image", "dir")
 # 解析进群指令
 def parseGroupInfo(pwd):
     pwd = pwd.strip()
-    url = common.notiServer + "qrcode/show"
+    url = notiserver + "qrcode/show"
     r = common._post(
         url,
         {
@@ -72,9 +77,6 @@ robot_api = {
 }
 
 
-robot_url = common.cfg.get("Wxhelper", "roboturl")
-
-
 # 调用注入接口
 def post_request(number, data):
     url = robot_url + str(number)
@@ -87,6 +89,8 @@ def post_request(number, data):
 
 # 发送文本信息
 def textMsg(wxid, msg, id):
+    if msg == "":
+        return
     res = post_request(2, {"wxid": wxid, "msg": msg})
     if res["code"] == 0:
         # 0失败 其它成功
@@ -136,13 +140,14 @@ def groupInfo(obj, id):
         # 获取群名
         res = post_request(55, {"id": obj["fromGroup"]})
         if res["code"] == 1:
-            url = common.notiServer + "wechatgroup/id/update"
+            url = notiserver + "wechatgroup/id/update"
             r = common._post(
                 url,
                 {
                     "openid": "true",
                     "name": res["name"],
                     "id": obj["fromGroup"],
+                    "agent_uid": ower,
                 },
             )
             if r["code"] != 0:
