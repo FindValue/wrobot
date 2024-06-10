@@ -297,15 +297,6 @@ def unprocessMsg(obj):
     pass
 
 
-# 去php接口下载微博图片
-def download_pic():
-    r = common.requests.get(
-        "https://wx1.sinaimg.cn/large/dc0f090bly1hnym51cllyj20u01ux4k3.jpg"
-    )
-    with open("C:/Users/E/Desktop/wbpic.jpg", "wb") as file_obj:
-        file_obj.write(r.content)
-
-
 # 发送图片
 def sendPic(obj, id):
     # 图片名称

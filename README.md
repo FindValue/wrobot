@@ -1,4 +1,4 @@
-## 基于wxhelper
+## 基于wxhelper逻辑
 
 <br>
 
@@ -14,16 +14,6 @@ port=19099
 
 <br>
 
-### (多开)流程
-#### 1.修改config，wxhelper端口
-#### 2.管理员身份单个启动微信
-#### 3.启动wamp，数据库
-#### 4.管理员身份启动命令行
-```
-// 多开
-ConsoleInject.exe -I 18028 -p C:\Users\admin\Desktop\wxhelper-3.9.2.23-v9\tool\injector\wxhelper.dll -m 18028
-// 单开
-Injector.exe --process-name notepad.exe --inject C:\Temp\myHooks.dll
-```
-#### 5.调用接口1获取微信信息记录数据库account表中端口
-#### 6.调用接口9启动钩子，修改里面端口号
+## 启动流程（管理员身份）
+## 1.运行微信
+## 2.运行run.py脚本
