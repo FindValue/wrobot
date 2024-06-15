@@ -11,7 +11,11 @@ here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
 import common
 
-WeChatPath = "C:\Program Files\Tencent\WeChat\\"
+if os.path.exists("C:\Program Files (x86)\Tencent\WeChat\WeChat.exe"):
+    WeChatPath = "C:\Program Files (x86)\Tencent\WeChat\\"
+else:
+    WeChatPath = "C:\Program Files\Tencent\WeChat\\"
+
 # 管理员打开打开微信
 # os.system(
 #     r""" Powershell -Command "& { Start-Process \"%sWeChat.exe\" }" """
@@ -58,6 +62,10 @@ for v in p:
             exit()
         pid = arr[l - 1]
 
+if pid == 0:
+    print("没有微信前台运行")
+    exit()
+
 # 新窗口运行tcpserver
 cmd = "start cmd /K python " + dir + "\\recv\\tcpserver.py " + sys.argv[1]
 os.system(cmd)
@@ -84,6 +92,9 @@ r = requests.post(url + str(9), data, headers={"Token-Source": "applets"})
 r = json.loads(r.text)
 print("\n", r)
 
+# 如果有3个参数停止处理消息
+if len(sys.argv) == 3:
+    exit()
 # 新窗口运行handle/index
 cmd = "start cmd /K python " + dir + "\\handle\\index.py " + sys.argv[1]
 os.system(cmd)

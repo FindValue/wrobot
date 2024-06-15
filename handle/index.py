@@ -101,16 +101,17 @@ def textMsg(wxid, msg, id):
 
 
 # 发送公号信息
-def publicMsg(url, wxid, id):
+def publicMsg(content, wxid, id):
+    obj = json.loads(content)
     res = post_request(
         62,
         {
-            "appname": "电手",
-            "username": "gh_271633b4f577",
-            "title": "PC硬件、数码产品彻底反转，搞机佬春天回来了",
-            "url": "http://mp.weixin.qq.com/s?__biz=Mzg3MzY2MjgxMg==&mid=2247712540&idx=1&sn=bd8e8b0d9f2753f3c34a2bfc01770510&chksm=ced16f2ff9a6e639cc9bb76631ff03487f86486f0f29fcf9f8bed754354cb20eda31cc894a56&scene=0&xtrack=1#rd",
-            "thumburl": "https://mmbiz.qpic.cn/sz_mmbiz_jpg/tpzwaqMCicQyEkBtLgibrKXVKD5gGUEtL00rJ2pxmpmmP9KgoBHiciamYhqZ0ff4kNlnPpnATqozxgRq4AtEzibo4iaw/640?wxtype=jpeg&wxfrom=0",
-            "digest": "这谁顶得住？",
+            "appname": obj["nickname"],
+            "username": obj["user_name"],
+            "title": obj["msg_title"],
+            "url": obj["msg_link"],
+            "thumburl": obj["msg_cdn_url"],
+            "digest": obj["msg_desc"],
             "wxid": wxid,
         },
     )
@@ -152,11 +153,11 @@ def groupInfo(obj, id):
             )
             if r["code"] != 0:
                 common.sendWorkwxMsg("群设置错误 %s %s" % (res["name"], r["msg"]))
-                pass
-            common.cursor.execute(
-                "insert into wx_group(gid, port, name) values(%s, %s, %s)",
-                (obj["fromGroup"], common.tcpport, res["name"]),
-            )
+            else:
+                common.cursor.execute(
+                    "insert into wx_group(gid, port, name) values(%s, %s, %s)",
+                    (obj["fromGroup"], common.tcpport, res["name"]),
+                )
     # 消息处理完毕
     finishProcess(obj["fromUser"], id)
 
@@ -170,6 +171,13 @@ def inviteGroup(obj, id, wxid, msg):
             common.sendWorkwxMsg("%d 未找到群：%s" % (id, obj["content"]))
             finishProcess(obj["fromUser"], id)
             return 0
+        # 先查询群是否存在
+        res = post_request(55, {"id": ginfo["gid"]})
+        if res["name"] == "":
+            common.sendWorkwxMsg("%d 未查询到群：%s" % (id, obj["content"]))
+            finishProcess(obj["fromUser"], id)
+            return 0
+        time.sleep(random.randint(1200, 2800) / 1000)
         # 获取群人数
         res = post_request(25, {"chatRoomId": ginfo["gid"]})
         if res["code"] == 1:
@@ -303,13 +311,13 @@ def sendPic(obj, id):
     res = post_request(
         5,
         {
-            "wxid": obj["gid"],
-            "imagePath": IMG_DIR + obj["name"],
+            "wxid": obj["toUser"],
+            "imagePath": IMG_DIR + obj["content"],
         },
     )
     if res["code"] == 0:
         common.sendWorkwxMsg("发送图片失败:%d" % id)
-    finishProcess(obj["gid"], id)
+    finishProcess(obj["toUser"], id)
 
 
 def processingMsg():
@@ -348,6 +356,13 @@ def processingMsg():
                 elif obj["type"] == -3:  # 发送图片
                     sendPic(obj, data[0])
                     ssec = random.randint(2000, 3000) / 1000
+                elif obj["type"] == -4:  # 发送文本
+                    textMsg(obj["toUser"], obj["content"], data[0])
+                    finishProcess(obj["toUser"], data[0])
+                elif obj["type"] == -5:  # 发送公众号
+                    publicMsg(obj["content"], obj["toUser"], data[0])
+                    finishProcess(obj["toUser"], data[0])
+                    pass
                 else:
                     # 其它信息暂不处理
                     common.cursor.execute(
