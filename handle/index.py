@@ -208,7 +208,7 @@ def inviteGroup(obj, id, wxid, msg):
                 else:
                     if length < 40:
                         time.sleep(random.randint(2200, 3500) / 1000)
-                        textMsg(wxid, "已邀请您进群", id)
+                        textMsg(wxid, "已邀请您进入%s" % obj["content"], id)
                     # 晚些时间检测是否邀请成功
                     # cursor.execute(
                     #     "insert into wrobot(type, content, wxid, process) values(49, %s, %s, 0)"
@@ -216,9 +216,10 @@ def inviteGroup(obj, id, wxid, msg):
                     # )
                     pass
             else:
-                textMsg(wxid, "您已在该群", id)
+                textMsg(wxid, "您已在%s" % obj["content"], id)
     else:
-        textMsg(wxid, msg, id)
+        if wxid not in ignoreIds:
+            textMsg(wxid, msg, id)
 
 
 # 收到消息
@@ -232,9 +233,6 @@ def recvMsg(obj, id):
         wxid = obj["fromUser"]
         if "ping" in obj["content"]:
             textMsg(wxid, "pong", id)
-            finishProcess(wxid, id)
-            return 1
-        if wxid in ignoreIds:
             finishProcess(wxid, id)
             return 1
         if "谢" in obj["content"]:
