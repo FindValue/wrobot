@@ -135,7 +135,10 @@ def finishProcess(wxid, id):
 
 
 def groupInfo(obj, id):
-    common.cursor.execute("select * from wx_group where gid=%s", (obj["fromGroup"]))
+    common.cursor.execute(
+        "select * from wx_group where gid=%s and port=%s",
+        (obj["fromGroup"], common.tcpport),
+    )
     data = common.cursor.fetchone()
     if data == None and "@" in obj["fromGroup"]:
         # 获取群名
