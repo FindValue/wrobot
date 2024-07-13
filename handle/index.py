@@ -271,6 +271,13 @@ def addFriend(obj, id):
         (wxid, common.tcpport),
     )
 
+    # 通过名片分享
+    scene = root.getAttribute("scene")
+    if scene == '17':
+        common.sendWorkwxMsg("名片分享好友:%d" % id)
+        finishProcess(wxid, id)
+        return
+
     data = common.cursor.fetchone()
     if data != None:
         # 已添加好友
