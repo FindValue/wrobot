@@ -238,7 +238,7 @@ def recvMsg(obj, id):
             textMsg(wxid, "pong", id)
             finishProcess(wxid, id)
             return 1
-        if "谢" in obj["content"]:
+        if "谢" in obj["content"] and wxid not in ignoreIds:
             textMsg(wxid, "客气啦~", id)
             finishProcess(wxid, id)
             return 1
@@ -273,7 +273,7 @@ def addFriend(obj, id):
 
     # 通过名片分享
     scene = root.getAttribute("scene")
-    if scene == '17':
+    if scene == "17":
         common.sendWorkwxMsg("名片分享好友:%d" % id)
         finishProcess(wxid, id)
         return
@@ -316,15 +316,19 @@ def unprocessMsg(obj):
 # 发送图片
 def sendPic(obj, id):
     # 图片名称
+    picpath = IMG_DIR + obj["content"]
     res = post_request(
         5,
         {
             "wxid": obj["toUser"],
-            "imagePath": IMG_DIR + obj["content"],
+            "imagePath": picpath,
         },
     )
     if res["code"] == 0:
         common.sendWorkwxMsg("发送图片失败:%d" % id)
+    else:
+        time.sleep(random.randint(1300, 2000) / 1000)
+        os.remove(picpath)
     finishProcess(obj["toUser"], id)
 
 

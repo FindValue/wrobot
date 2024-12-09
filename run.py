@@ -100,12 +100,13 @@ cmd = "start cmd /K python " + dir + "\\handle\\index.py " + sys.argv[1]
 os.system(cmd)
 
 # 完整启动流程结束
-# TODO
-# 设置数据库
+# 
 while 1:
     r = requests.post(url + str(1), data, headers={"Token-Source": "applets"})
     r = json.loads(r.text)
     if r["data"]["account"] != "":
+        # 设置数据库，判断数据库是否存在对应端口
+        print("账号数据", r["data"])
         break
     print("当前未登录")
-    time.sleep(1)
+    time.sleep(3)

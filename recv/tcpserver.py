@@ -60,7 +60,11 @@ class ReceiveMsgSocketServer(socketserver.BaseRequestHandler):
             except Exception as e:
                 print("其它错误:", e, "\n", "\n")
             print("发送数据", conn, "\n")
-            conn.sendall("200 OK".encode())
+            try:
+                conn.sendall("200 OK".encode())
+            except Exception as e:
+                common.sendWorkwxMsg("接收数据后发送错误")
+                print("发送错误:", e, "\n", "\n")
         conn.close()
         print("关闭当前连接", conn, "\n")
         lock.release()
