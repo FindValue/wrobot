@@ -328,7 +328,15 @@ def sendPic(obj, id):
         common.sendWorkwxMsg("发送图片失败:%d" % id)
     else:
         time.sleep(random.randint(1300, 2000) / 1000)
-        os.remove(picpath)
+        # 还有相同未处理内容不删除
+        piconpeat = '"content":"' + obj["content"] + '"'
+        common.cursor.execute(
+            "select * from wrobot where content LIKE CONCAT('%%', %s, '%%') AND id>%s AND process=0 AND type=-3",
+            (piconpeat, id),
+        )
+        data = common.cursor.fetchone()
+        if data == None:
+            os.remove(picpath)
     finishProcess(obj["toUser"], id)
 
 
