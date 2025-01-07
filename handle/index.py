@@ -274,7 +274,8 @@ def addFriend(obj, id):
     # 通过名片分享
     scene = root.getAttribute("scene")
     if scene == "17":
-        common.sendWorkwxMsg("名片分享好友:%d" % id)
+        nickname = root.getAttribute("fromnickname")
+        common.sendWorkwxMsg("名片分享好友:%d %s" % (id, nickname))
         finishProcess(wxid, id)
         return
 
