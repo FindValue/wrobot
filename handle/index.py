@@ -7,6 +7,7 @@ import random
 import os
 import sys
 import os
+import re
 
 here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
@@ -368,7 +369,15 @@ def processingMsg():
                     addFriend(obj, data[0])
                     ssec = random.randint(3000, 10000) / 1000
                 elif obj["type"] == 10000:
-                    groupInfo(obj, data[0])
+                    # 主动添加好友处理
+                    customadd = re.search(
+                        "你已添加了(.*?)，现在可以开始聊天了。", obj["content"]
+                    )
+                    if customadd:
+                        textMsg(obj["fromUser"], welcome, data[0])
+                        finishProcess(obj["fromUser"], data[0])
+                    else:
+                        groupInfo(obj, data[0])
                 elif obj["type"] == 1:
                     if recvMsg(obj, data[0]) == 1:  # 私聊消息
                         ssec = random.randint(3000, 10000) / 1000
