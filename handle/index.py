@@ -260,17 +260,23 @@ def recvMsg(obj, id):
         return 1
 
 
+# 是否已添加
+def alreadyAdd(wxid):
+    common.cursor.execute(
+        "select * from wrobot where wxid=%s and type=37 and process=1 and port=%s",
+        (wxid, common.tcpport),
+    )
+
+    data = common.cursor.fetchone()
+    return data
+
+
 # 添加好友
 def addFriend(obj, id):
     dom = xml.dom.minidom.parseString(obj["content"])
     root = dom.documentElement
     wxid = root.getAttribute("fromusername")
     # TODO 判断所有号是否已添加用户
-    # 判断是否已添加
-    common.cursor.execute(
-        "select * from wrobot where wxid=%s and type=37 and process=1 and port=%s",
-        (wxid, common.tcpport),
-    )
 
     # 通过名片分享
     scene = root.getAttribute("scene")
@@ -280,7 +286,7 @@ def addFriend(obj, id):
         finishProcess(wxid, id)
         return
 
-    data = common.cursor.fetchone()
+    data = alreadyAdd(wxid)
     if data != None:
         # 已添加好友
         finishProcess(wxid, id)
@@ -374,7 +380,9 @@ def processingMsg():
                         "你已添加了(.*?)，现在可以开始聊天了。", obj["content"]
                     )
                     if customadd:
-                        textMsg(obj["fromUser"], welcome, data[0])
+                        dataadd = alreadyAdd(obj["fromUser"])
+                        if dataadd == None:
+                            textMsg(obj["fromUser"], welcome, data[0])
                         finishProcess(obj["fromUser"], data[0])
                     else:
                         groupInfo(obj, data[0])
