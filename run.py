@@ -50,7 +50,7 @@ p = subprocess.check_output(
     stderr=subprocess.STDOUT,
     shell=True,
 )
-p = p.decode()
+p = p.decode(errors="ignore")
 p = p.replace('"', "").split("\r\n")
 pid = 0
 for v in p:

@@ -92,7 +92,13 @@ def post_request(number, data):
 def textMsg(wxid, msg, id):
     if msg == "":
         return
-    res = post_request(2, {"wxid": wxid, "msg": msg})
+
+    now = time.time()
+    local_time = time.localtime(now)
+    formatted_time = (
+        "\n\n" + time.strftime("%S", local_time) + f".{int(now % 1 * 1000):03d}"
+    )
+    res = post_request(2, {"wxid": wxid, "msg": msg + formatted_time})
     if res["code"] == 0:
         # 0失败 其它成功
         common.sendWorkwxMsg("发送文本信息失败:%d" % id)
