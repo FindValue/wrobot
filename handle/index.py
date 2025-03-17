@@ -9,6 +9,9 @@ import sys
 import os
 import re
 
+from pywechat.pywechat.Errors import NoSuchFriendError
+from pywechat.pywechat.WechatAuto import Files
+
 here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
 import common
@@ -27,9 +30,9 @@ welcome = welcome.replace("\\n", "\n")
 unknown = common.cfg.get("Message", "unknown")
 unknown = unknown.replace("\\n", "\n")
 robot_url = common.cfg.get("Wxhelper", "roboturl")
+rotot_name = common.cfg.get("Recv", "name")
 
 IMG_DIR = common.commoncfg.get("Image", "dir")
-
 notiserver = common.serverdomain + "serviceapi/client/v1/"
 
 # 山西
@@ -242,11 +245,11 @@ def recvMsg(obj, id):
     else:
         wxid = obj["fromUser"]
         if "ping" in obj["content"]:
-            textMsg(wxid, "pong", id)
+            # textMsg(wxid, "pong", id)
             finishProcess(wxid, id)
             return 1
         if "谢" in obj["content"] and wxid not in ignoreIds:
-            textMsg(wxid, "客气啦~", id)
+            # textMsg(wxid, "客气啦~", id)
             finishProcess(wxid, id)
             return 1
         # 判断是否打招呼内容
@@ -260,7 +263,8 @@ def recvMsg(obj, id):
             finishProcess(obj["fromUser"], id)
             return 0
         # 对content字段解析，邀请进群
-        inviteGroup(obj, id, wxid, unknown)
+        # inviteGroup(obj, id, wxid, unknown)
+        common.sendWorkwxMsg("微信%s 收到消息：%s" % (rotot_name, obj["content"]))
 
         finishProcess(wxid, id)
         return 1
@@ -284,6 +288,9 @@ def addFriend(obj, id):
     wxid = root.getAttribute("fromusername")
     # TODO 判断所有号是否已添加用户
 
+    common.sendWorkwxMsg("微信%s 收到好友请求" % rotot_name)
+    finishProcess(wxid, id)
+    return
     # 通过名片分享
     scene = root.getAttribute("scene")
     if scene == "17":
@@ -331,16 +338,13 @@ def unprocessMsg(obj):
 def sendPic(obj, id):
     # 图片名称
     picpath = IMG_DIR + obj["content"]
-    res = post_request(
-        5,
-        {
-            "wxid": obj["toUser"],
-            "imagePath": picpath,
-        },
-    )
-    if res["code"] == 0:
-        common.sendWorkwxMsg("发送图片失败:%d" % id)
-    else:
+
+    try:
+        Files.send_file_to_friend(
+            friend=obj["uname"],
+            file_path=picpath,
+            is_maximize=False,
+        )
         time.sleep(random.randint(1300, 2000) / 1000)
         # 还有相同未处理内容不删除
         piconpeat = '"content":"' + obj["content"] + '"'
@@ -351,6 +355,9 @@ def sendPic(obj, id):
         data = common.cursor.fetchone()
         if data == None:
             os.remove(picpath)
+    except NoSuchFriendError as e:
+        common.sendWorkwxMsg("发送图片失败:%d" % id)
+
     finishProcess(obj["toUser"], id)
 
 
