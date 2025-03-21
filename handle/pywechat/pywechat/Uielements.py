@@ -232,7 +232,6 @@ class Buttons:
     CheckMoreMessagesButton = {
         "title": "查看更多消息",
         "control_type": "Button",
-        "found_index": 1,
     }  # 好友聊天界面内的查看更多消息按钮
     OfficialAcountButton = {
         "title": "公众号",
@@ -270,6 +269,7 @@ class Buttons:
     }  # 微信设置关闭自动登录按钮
     ConfirmButton = {"control_type": "Button", "title": "确定"}  # 确定操作按钮
     CancelButton = {"control_type": "Button", "title": "取消"}  # 取消操作按钮
+    SendMessage = {"control_type": "Button", "title": "发消息"}
     MultiSelectButton = {
         "control_type": "Button",
         "title": "多选",
@@ -367,4 +367,11 @@ class CheckBoxs:
 
 
 class Texts:
-    wxid = {"title": "微信号", "control_type": "Text"}
+    wxid = {"title": "微信号：", "control_type": "Text"}
+
+
+class Edits:
+    inviteSecondConfirm = {
+        "title": "当前群聊人数较多。为减少打扰，对方同意邀请后才会进入群聊，现在邀请？",
+        "control_type": "Edit",
+    }

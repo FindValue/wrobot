@@ -10,7 +10,7 @@ import os
 import re
 
 from pywechat.pywechat.Errors import NoSuchFriendError
-from pywechat.pywechat.WechatAuto import Files
+from pywechat.pywechat.WechatAuto import Files, GroupSettings, Messages
 
 here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
@@ -175,61 +175,43 @@ def groupInfo(obj, id):
     finishProcess(obj["fromUser"], id)
 
 
+# 获取未处理消息
+def getUnprocessMsgs(id, msg):
+    # 获取大于obj的全部消息
+    common.cursor.execute(
+        """select * from wrobot where process=0 and type=1 and id>%s and port=%s""",
+        # """select * from wrobot where process=0 and type=1 and id>%s and port=%s and content not like '%%@chatroom","fromUser":"%%'""",
+        (id, common.tcpport),
+    )
+    data = common.cursor.fetchall()
+    # 用户id：消息列表
+    msgs = {msg["fromUser"]: [msg["content"]]}
+    max_cnt = 1
+    for d in data:
+        msg = json.loads(d[3])
+        if msg["fromUser"] not in msgs:
+            msgs[msg["fromUser"]] = [msg["content"]]
+        else:
+            msgs[msg["fromUser"]].append(msg["content"])
+            max_cnt = len(msgs[msg["fromUser"]])
+    Messages.unprocess_new_message(msgs, max_cnt)
+
+
 # 邀请进群
 def inviteGroup(obj, id, wxid, msg):
     res = parseGroupInfo(obj["content"])
     if res["code"] == 0:
-        ginfo = {"gid": res["data"]}
-        if type(ginfo["gid"]) != str:
-            common.sendWorkwxMsg("%d 未找到群：%s" % (id, obj["content"]))
-            finishProcess(obj["fromUser"], id)
-            return 0
-        # 先查询群是否存在
-        res = post_request(55, {"id": ginfo["gid"]})
-        if res["name"] == "":
-            common.sendWorkwxMsg("%d 未查询到群：%s" % (id, obj["content"]))
-            finishProcess(obj["fromUser"], id)
-            return 0
-        time.sleep(random.randint(1200, 2800) / 1000)
-        # 获取群人数
-        res = post_request(25, {"chatRoomId": ginfo["gid"]})
-        if res["code"] == 1:
-            ids = res["data"]["members"].split("^G")
-            # 判断是否在群里面
-            if wxid not in ids:
-                length = len(ids)
-                if length > 450 and length % 10 == 0:
-                    common.sendWorkwxMsg("当前群人数 %d %s" % (length, ginfo["gid"]))
-                common.cursor.execute(
-                    "update wx_group set number=%s where gid=%s",
-                    (length, ginfo["gid"]),
-                )
-                if length == 500:
-                    common.sendWorkwxMsg("该群满500:%s" % ginfo["gid"])
-                    ssec = random.randint(500, 2000) / 1000
-                    time.sleep(ssec)
-                    return 0
-                time.sleep(random.randint(1200, 3000) / 1000)
-                data = {"chatRoomId": ginfo["gid"], "memberIds": wxid}
-                if length >= 40:
-                    res = post_request(59, data)
-                else:
-                    res = post_request(28, data)
-                # res = post_request(59 if length >= 40 else 28, data)
-                if res["code"] != 1:
-                    common.sendWorkwxMsg("邀请进群失败:%d" % id)
-                else:
-                    if length < 40:
-                        time.sleep(random.randint(2200, 3500) / 1000)
-                        textMsg(wxid, "已邀请您进入%s" % obj["content"], id)
-                    # 晚些时间检测是否邀请成功
-                    # cursor.execute(
-                    #     "insert into wrobot(type, content, wxid, process) values(49, %s, %s, 0)"
-                    #     % (json.dumps({"wxid": wxid}), wxid)
-                    # )
-                    pass
-            else:
-                textMsg(wxid, "您已在%s" % obj["content"], id)
+        if "wxid_" in obj["fromUser"]:
+            # 打开微信获取最新消息
+            obj["fromUser"] = Messages.unprocess_new_message()
+        r = GroupSettings.invite_others_to_group(
+            group_name=res["data"],
+            friends=[obj["fromUser"]],
+            is_maximize=False,
+        )
+        if r == False:
+            # 已在群里
+            pass
     else:
         if wxid not in ignoreIds:
             textMsg(wxid, msg, id)

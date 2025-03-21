@@ -86,6 +86,7 @@ from .Errors import ElementNotFoundError
 from .Errors import CantReplyToOfficialAccountError
 from .Uielements import (
     CheckBoxs,
+    Edits,
     Lists,
     Main_window,
     Texts,
@@ -558,6 +559,115 @@ class Messages:
         time.sleep(1)
         if close_wechat:
             main_window.close()
+
+    @staticmethod
+    def unprocess_new_message(msgs: dict, max_cnt):
+        """
+        该方法通过角标来查看未处理新消息\n
+        Args:
+            msgs:\t未处理消息\n
+            max_cnt:\t最大未处理消息数\n
+        Returns:
+            json格式:[{'名称':'好友备注','新消息条数',\d+:'类型':'群聊or个人or公众号','消息':[str]}]\n
+        """
+
+        def filterMsgs(list, mw=None):
+            msgs = []
+            last = None
+            for item in list:
+                content = item.children()[0].children()
+                if len(content) > 0 and content[0].friendly_class_name() == "Button":
+                    msgs.append(item.window_text())
+                    last = content[0]
+            # 获取微信号逻辑
+            last.click_input()
+            if mw:
+                title = mw.child_window(**Texts.wxid)
+                wxid = title.parent().children()[1]
+                wxid.click_input(double=True)
+                pyautogui.hotkey("ctrl", "c", _pause=False)
+                print(wxid.window_text())
+                Tools.random_sleep(min=0.2, max=0.4)
+                pyautogui.press("esc", _pause=False)
+                return msgs, wxid.window_text()
+            else:
+                return msgs, None
+
+        def get_message_content(name, number, search_pages):
+            Messages = []
+            main_window = Tools.find_friend_in_MessageList(
+                friend=name, search_pages=search_pages, is_maximize=False
+            )[1]
+            check_more_messages_button = main_window.child_window(
+                **Buttons.CheckMoreMessagesButton
+            )
+            voice_call_button = main_window.child_window(
+                **Buttons.VoiceCallButton
+            )  # 语音聊天按钮
+            video_call_button = main_window.child_window(
+                **Buttons.VideoCallButton
+            )  # 视频聊天按钮
+            if (
+                voice_call_button.exists() and video_call_button.exists()
+            ):  # 同时有语音聊天和视频聊天按钮的是个人
+                type = "好友"
+                chatList = main_window.child_window(**Main_window.FriendChatList)
+                messages = chatList.children(control_type="ListItem")
+                Messages, wxid = filterMsgs(messages, main_window)
+                while len(list(set(Messages))) < number:
+                    if (
+                        check_more_messages_button.exists()
+                    ):  # 滑动到顶部出现查看新消息标识的按钮,点击后继续向上。
+                        Tools.random_sleep(min=0.2, max=0.4)
+                        chatList.click_input()
+                        for i in range(1, 6):
+                            pyautogui.press("pageup", _pause=False)
+                            Tools.random_sleep(min=0.2, max=0.4)
+                        check_more_messages_button.click_input()
+                        Tools.random_sleep(min=0.2, max=0.4)
+                        check_more_messages_button = main_window.child_window(
+                            **Buttons.CheckMoreMessagesButton
+                        )
+                    else:
+                        break
+                    messages = chatList.children(control_type="ListItem")
+                    Messages, _ = filterMsgs(messages)
+                Messages = [message.window_text() for message in Messages]
+                Messages = Messages[-number:]  # 从后往前倒数number条消息
+                pyautogui.press("End")
+                return Messages, wxid
+            return [], None
+
+        main_window = Tools.open_wechat(is_maximize=False)
+        main_window.set_focus()
+        chat_button = main_window.child_window(**ToolBar.Chat)
+        chat_button.click_input()
+        messageList = main_window.child_window(**Main_window.MessageList)
+        keys = msgs.keys()
+        lists = messageList.children()
+        user_messages = []
+        user_wxids = {}
+        for index in range(len(keys) - 1, -1, -1):
+            child = lists[index]
+            # 从对话框中获取最多条数
+            pane = child.children()[0]
+            session = pane.children()
+            cnt = len(session)
+            if cnt == 3 and session[2].friendly_class_name() == "Edit":  # 带未读条数
+                # 获取聊天内容
+                num = int(session[2].window_text())
+            else:
+                num = max_cnt
+            list, wxid = get_message_content(child.window_text(), num, 1)
+            if wxid == None:  # 非个人消息不处理
+                continue
+            user_messages.append(list)
+            if "wxid_" in wxid:  # 使用正确添加方式
+                wxid = child.window_text()
+            key = keys[index]
+            user_wxids[key] = wxid
+        # 二维数组跟消息对应上
+        return user_wxids
 
     @staticmethod
     def check_new_message(
@@ -3016,60 +3126,75 @@ class FriendSettings:
                 main_window.close()
 
     def accept_new_friend():
-        # # 获取发消息按钮
-        main_window = Tools.open_wechat(is_maximize=False)
-        # original = sys.stdout
-        # sys.stdout = open('debug.txt', 'w', encoding='utf-8')
-        # main_window.print_control_identifiers()
-        # sys.stdout.close()
-        # sys.stdout = original
-        # TODO 发送欢迎语
         main_window = Tools.open_contacts(is_maximize=False)
         lists = main_window.child_window(**Lists.addFriends)
+        if not lists.exists():  # 右侧是资料面板
+            more = main_window.child_window(**Buttons.MoreButton, found_index=1)
+            panes = (
+                more.parent()
+                .parent()
+                .parent()
+                .parent()
+                .parent()
+                .parent()
+                .parent()
+                .children()
+            )
+            back = panes[0].children()[0]
+            back.click_input()
+            Tools.random_sleep(min=0.3, max=0.5)
+            lists = main_window.child_window(**Lists.addFriends)
+        Tools.random_sleep(min=0.3, max=0.5)
         children = lists.children(control_type="ListItem")
         for child in children:
-            # 昵称
-            print(child.window_text())
             pane = child.children()[0]
-            # 添加好友时备注
-            intro = pane.children(control_type="Pane")[0]
-            panes = intro.children(control_type="Pane")
-            txts = panes[1].children(control_type="Text")
-            print(txts[0].window_text())
             ac = pane.children(title="接受", control_type="Button")
             # TODO 是否等于最近添加的人
             if len(ac) > 0:
                 btn = ac[0]
                 # 点接受
-                time.sleep(0.5)
+                Tools.random_sleep(min=0.2, max=0.5)
                 btn.click_input()
                 # 开放权限
                 acceptFriend = main_window.child_window(
                     **Independent_window.AcceptFriendWindow
                 )
+                if random.choice([True, False]):
+                    permission = acceptFriend.child_window(
+                        title="仅聊天", control_type="CheckBox", found_index=0
+                    )
+                    Tools.random_sleep(min=0.2, max=0.4)
+                    permission.click_input()
                 permission = acceptFriend.child_window(**CheckBoxs.friendPermission)
+                Tools.random_sleep(min=0.2, max=0.5)
                 permission.click_input()
                 # 同意好友
-                confirm = acceptFriend.child_window(title="确定", control_type="Button")
+                confirm = acceptFriend.child_window(**Buttons.ConfirmButton)
+                Tools.random_sleep(min=0.2, max=0.5)
                 confirm.click_input()
-                # TODO 间隔2s点击进入个人信息页
-                # 个人资料处点击发消息
-                time.sleep(1.5)
+                # 间隔时间点击进入个人信息页
+                Tools.random_sleep(min=3, max=5)
+                # 添加好友时备注
+                intro = pane.children(control_type="Pane")[0]
+                panes = intro.children(control_type="Pane")
+                txts = panes[1].children(control_type="Text")
                 txts[0].click_input()
-                time.sleep(1)
-                send = main_window.child_window(control_type="Button", title="发消息")
-                main_window.set_focus()
-                ssec = random.randint(1200, 2000) / 1000
-                time.sleep(ssec)
-                send.click_input()
+                remark = txts[0].window_text()
                 # 如果直接邀请进群需要获取微信号
                 widtitle = main_window.child_window(**Texts.wxid)
                 widparent = widtitle.parent()
                 wid = widparent.children()
-                print(wid[1].window_text())
+                widstr = wid[1].window_text()
+                if "wxid_" in widstr:  # 使用微信昵称
+                    key = child.window_text()
+                else:
+                    key = widstr
+                send = main_window.child_window(**Buttons.SendMessage)
+                send.click_input()
+                print("邀请时搜索字段", key)
+                return key, remark
 
-        ssec = random.randint(1200, 2000) / 1000
-        time.sleep(ssec)
+        Tools.random_sleep(min=0.2, max=0.5)
         pass
 
     @staticmethod
@@ -4582,7 +4707,8 @@ class GroupSettings:
             pyautogui.hotkey("ctrl", "v")
             pyautogui.press("enter")
             pyautogui.press("backspace")
-            time.sleep(2)
+            if len(friends) > 1:
+                Tools.random_sleep()
 
         num = 0
         sel_mem = Add_member_window.child_window(
@@ -4590,7 +4716,7 @@ class GroupSettings:
         )
         children = sel_mem.parent().children()
         print(len(children))
-        if len(children) > 1:
+        if len(children) > 1:# 判断是否在群
             str = children[1].window_text()
             res = re.search(r"\d+", str).group()
             num = int(res)
@@ -4601,6 +4727,15 @@ class GroupSettings:
 
         confirm = Add_member_window.child_window(**Buttons.CompleteButton)
         confirm.click_input()
+        Tools.random_sleep(min=1, max=2)
+        second_confirm_tips = Add_member_window.child_window(
+            **Edits.inviteSecondConfirm
+        )
+        if second_confirm_tips.exists():
+            second_confirm_cons = second_confirm_tips.parent().parent().children()
+            second_confirm_btn = second_confirm_cons[2].children()[0]
+            second_confirm_btn.click_input()
+            Tools.random_sleep(min=1, max=2)
         group_chat_settings_window.close()
         if close_wechat:
             main_window.close()

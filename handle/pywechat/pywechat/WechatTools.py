@@ -27,6 +27,7 @@ we.open_wechat_miniprogram(name='问卷星')\n
 
 ############################依赖环境###########################
 import os
+import random
 import re
 import sys
 import time
@@ -60,6 +61,17 @@ class Tools:
     """该模块中封装了关于PC微信的工具\n
     以及13个open方法用于打开微信主界面内所有能打开的界面\n
     """
+
+    @staticmethod
+    def random_sleep(min: float = 1, max: float = 3):
+        """
+        随机休眠时间（单位秒）\n
+        Args:
+            min:\t最小休眠时间\n
+            max:\t最大休眠时间\n
+        """
+        s = random.uniform(min, max)
+        time.sleep(s)
 
     @staticmethod
     def is_wechat_running():
@@ -502,6 +514,7 @@ class Tools:
         main_window = Tools.open_wechat(
             wechat_path=wechat_path, is_maximize=is_maximize
         )
+        main_window.set_focus()
         chat_button = main_window.child_window(**ToolBar.Chat)
         chat_button.click_input()
         # 先看看当前微信右侧界面是不是聊天界面可能存在不是聊天界面的情况比如是纯白色的微信的icon
@@ -785,14 +798,16 @@ class Tools:
             is_maximize=is_maximize,
             search_pages=search_pages,
         )[1]
-        time.sleep(1.5)
+        Tools.random_sleep(min=0.5, max=1)
         if is_maximize:
             main_window.maximize()
         ChatMessage = main_window.child_window(**Buttons.ChatMessageButton)
         ChatMessage.click_input()
 
-        time.sleep(1.5)
-        group_settings_window = main_window.child_window(title="聊天信息", control_type="Window")
+        Tools.random_sleep(min=0.5, max=1)
+        group_settings_window = main_window.child_window(
+            title="聊天信息", control_type="Window"
+        )
         group_settings_window.child_window(
             title="群聊名称", control_type="Text"
         ).click_input()
@@ -908,9 +923,11 @@ class Tools:
             cancel_button.click_input()
         ContactsLists = main_window.child_window(**Main_window.ContactsList)
         rec = ContactsLists.rectangle()
+        Tools.random_sleep(min=0.2, max=0.5)
         mouse.click(coords=(rec.right - 5, rec.top))
         pyautogui.press("Home")
         pyautogui.press("pageup")
+        Tools.random_sleep(min=0.2, max=0.6)
         return main_window
 
     @staticmethod
