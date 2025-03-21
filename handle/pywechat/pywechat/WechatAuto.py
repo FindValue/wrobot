@@ -144,7 +144,7 @@ class Messages:
             Systemsettings.copy_text_to_windowsclipboard(message)
             pyautogui.hotkey("ctrl", "v", _pause=False)
             time.sleep(delay)
-            # pyautogui.hotkey("alt", "s", _pause=False)
+            pyautogui.hotkey("alt", "s", _pause=False)
         elif len(message) > 2000:
             Systemsettings.convert_long_text_to_txt(message)
             pyautogui.hotkey("ctrl", "v", _pause=False)
@@ -632,7 +632,6 @@ class Messages:
                         break
                     messages = chatList.children(control_type="ListItem")
                     Messages, _ = filterMsgs(messages)
-                Messages = [message.window_text() for message in Messages]
                 Messages = Messages[-number:]  # 从后往前倒数number条消息
                 pyautogui.press("End")
                 return Messages, wxid
@@ -643,7 +642,7 @@ class Messages:
         chat_button = main_window.child_window(**ToolBar.Chat)
         chat_button.click_input()
         messageList = main_window.child_window(**Main_window.MessageList)
-        keys = msgs.keys()
+        keys = list(msgs.keys())
         lists = messageList.children()
         user_messages = []
         user_wxids = {}
@@ -658,10 +657,10 @@ class Messages:
                 num = int(session[2].window_text())
             else:
                 num = max_cnt
-            list, wxid = get_message_content(child.window_text(), num, 1)
+            msg_list, wxid = get_message_content(child.window_text(), num, 1)
             if wxid == None:  # 非个人消息不处理
                 continue
-            user_messages.append(list)
+            user_messages.append(msg_list)
             if "wxid_" in wxid:  # 使用正确添加方式
                 wxid = child.window_text()
             key = keys[index]

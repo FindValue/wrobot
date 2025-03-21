@@ -96,18 +96,9 @@ def textMsg(wxid, msg, id):
     if msg == "":
         return
 
-    now = time.time()
-    local_time = time.localtime(now)
-    formatted_time = (
-        "\n\n" + time.strftime("%S", local_time) + f".{int(now % 1 * 1000):03d}"
+    Messages.send_message_to_friend(
+        friend=wxid, message=msg, is_maximize=False
     )
-    res = post_request(2, {"wxid": wxid, "msg": msg + formatted_time})
-    if res["code"] == 0:
-        # 0失败 其它成功
-        common.sendWorkwxMsg("发送文本信息失败:%d" % id)
-    # 发送成功睡眠
-    ssec = random.randint(1200, 2000) / 1000
-    time.sleep(ssec)
 
 
 # 发送公号信息
@@ -194,19 +185,23 @@ def getUnprocessMsgs(id, msg):
         else:
             msgs[msg["fromUser"]].append(msg["content"])
             max_cnt = len(msgs[msg["fromUser"]])
-    Messages.unprocess_new_message(msgs, max_cnt)
+    return Messages.unprocess_new_message(msgs, max_cnt)
 
 
 # 邀请进群
 def inviteGroup(obj, id, wxid, msg):
+    if "wxid_" in obj["fromUser"]:
+        # 打开微信获取最新消息
+        wxids = getUnprocessMsgs(id, obj)
+        wxid = wxids[obj["fromUser"]]
+    if "谢" in obj["content"] and wxid not in ignoreIds:
+        textMsg(wxid, "客气啦~", id)
+        return
     res = parseGroupInfo(obj["content"])
     if res["code"] == 0:
-        if "wxid_" in obj["fromUser"]:
-            # 打开微信获取最新消息
-            obj["fromUser"] = Messages.unprocess_new_message()
         r = GroupSettings.invite_others_to_group(
             group_name=res["data"],
-            friends=[obj["fromUser"]],
+            friends=[wxid],
             is_maximize=False,
         )
         if r == False:
@@ -230,10 +225,6 @@ def recvMsg(obj, id):
             # textMsg(wxid, "pong", id)
             finishProcess(wxid, id)
             return 1
-        if "谢" in obj["content"] and wxid not in ignoreIds:
-            # textMsg(wxid, "客气啦~", id)
-            finishProcess(wxid, id)
-            return 1
         # 判断是否打招呼内容
         hello = '"content":"以上是打招呼的内容","fromGroup":"' + obj["fromGroup"] + '"'
         common.cursor.execute(
@@ -245,7 +236,7 @@ def recvMsg(obj, id):
             finishProcess(obj["fromUser"], id)
             return 0
         # 对content字段解析，邀请进群
-        # inviteGroup(obj, id, wxid, unknown)
+        inviteGroup(obj, id, wxid, unknown)
         common.sendWorkwxMsg("微信%s 收到消息：%s" % (rotot_name, obj["content"]))
 
         finishProcess(wxid, id)
