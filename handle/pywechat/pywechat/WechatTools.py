@@ -390,11 +390,13 @@ class Tools:
 
         def is_in_searh_result(friend, search_result):
             listitem = search_result.children(control_type="ListItem")
-            names = [item.window_text() for item in listitem]
-            if names[0] == friend:
+            if friend == listitem[0].window_text():
                 return True
-            else:
-                return False
+            # 微信号判断
+            wxid = listitem[0].children()[0].children()[1].children()[0].children()[1]
+            if "微信号: <em>" + friend + "</em>" == wxid.window_text():
+                return True
+            return False
 
         # 如果search_pages不为0,即需要在会话列表中滚动查找时，使用find_friend_in_Messagelist方法找到好友,并点击打开对话框
         if search_pages:
@@ -422,11 +424,11 @@ class Tools:
                 time.sleep(1.5)
                 search_result = main_window.child_window(**Main_window.SearchResult)
                 if is_in_searh_result(friend=friend, search_result=search_result):
-
                     pyautogui.hotkey("enter")
-                    chat = main_window.child_window(
-                        title=friend, control_type="Edit"
-                    ).wait(wait_for="visible", retry_interval=0.1, timeout=3)
+                    message_list_pane = main_window.child_window(**Main_window.MessageList)
+                    message_list_pane.set_focus()
+                    message_list = message_list_pane.children(control_type="ListItem")
+                    chat = message_list[0]
                     chat.click_input()
                     return (
                         chat,

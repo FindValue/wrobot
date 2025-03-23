@@ -10,7 +10,7 @@ import os
 import re
 
 from pywechat.pywechat.Errors import NoSuchFriendError
-from pywechat.pywechat.WechatAuto import Files, GroupSettings, Messages
+from pywechat.pywechat.WechatAuto import Files, FriendSettings, GroupSettings, Messages
 
 here = os.path.dirname(__file__)
 sys.path.append(os.path.join(here, ".."))
@@ -83,6 +83,8 @@ robot_api = {
 
 # 调用注入接口
 def post_request(number, data):
+    common.sendWorkwxMsg("调用hook" + robot_api[number])
+    return
     url = robot_url + str(number)
     if number in robot_api:
         print(datetime.datetime.now(), "调用机器人", robot_api[number])
@@ -96,9 +98,7 @@ def textMsg(wxid, msg, id):
     if msg == "":
         return
 
-    Messages.send_message_to_friend(
-        friend=wxid, message=msg, is_maximize=False
-    )
+    Messages.send_message_to_friend(friend=wxid, message=msg, is_maximize=False)
 
 
 # 发送公号信息
@@ -141,33 +141,31 @@ def groupInfo(obj, id):
         (obj["fromGroup"], common.tcpport),
     )
     data = common.cursor.fetchone()
-    if data == None and "@" in obj["fromGroup"]:
-        # 获取群名
-        res = post_request(55, {"id": obj["fromGroup"]})
-        if res["code"] == 1:
-            url = notiserver + "wechatgroup/id/update"
-            r = common._post(
-                url,
-                {
-                    "openid": "true",
-                    "name": res["name"],
-                    "id": obj["fromGroup"],
-                    "agent_uid": ower,
-                },
-            )
-            if r["code"] != 0:
-                common.sendWorkwxMsg("群设置错误 %s %s" % (res["name"], r["msg"]))
-            else:
-                common.cursor.execute(
-                    "insert into wx_group(gid, port, name) values(%s, %s, %s)",
-                    (obj["fromGroup"], common.tcpport, res["name"]),
-                )
     # 消息处理完毕
     finishProcess(obj["fromUser"], id)
+    if data == None and "@" in obj["fromGroup"]:
+        name = getUnprocessMsgs(id, obj, True)
+        url = notiserver + "wechatgroup/id/update"
+        r = common._post(
+            url,
+            {
+                "openid": "true",
+                "name": name,
+                "id": obj["fromGroup"],
+                "agent_uid": ower,
+            },
+        )
+        if r["code"] != 0:
+            common.sendWorkwxMsg("群设置错误 %s %s" % (name, r["msg"]))
+        else:
+            common.cursor.execute(
+                "insert into wx_group(gid, port, name) values(%s, %s, %s)",
+                (obj["fromGroup"], common.tcpport, name),
+            )
 
 
 # 获取未处理消息
-def getUnprocessMsgs(id, msg):
+def getUnprocessMsgs(id, msg, group=False):
     # 获取大于obj的全部消息
     common.cursor.execute(
         """select * from wrobot where process=0 and type=1 and id>%s and port=%s""",
@@ -176,15 +174,22 @@ def getUnprocessMsgs(id, msg):
     )
     data = common.cursor.fetchall()
     # 用户id：消息列表
+    if group:
+        msg["fromUser"] = msg["fromGroup"]
     msgs = {msg["fromUser"]: [msg["content"]]}
     max_cnt = 1
     for d in data:
         msg = json.loads(d[3])
+        if group:
+            finishProcess(msg["fromUser"], d[0])
+            msg["fromUser"] = msg["fromGroup"]
         if msg["fromUser"] not in msgs:
             msgs[msg["fromUser"]] = [msg["content"]]
         else:
             msgs[msg["fromUser"]].append(msg["content"])
             max_cnt = len(msgs[msg["fromUser"]])
+    if group:
+        return GroupSettings.get_group_name(msgs)
     return Messages.unprocess_new_message(msgs, max_cnt)
 
 
@@ -204,8 +209,14 @@ def inviteGroup(obj, id, wxid, msg):
             friends=[wxid],
             is_maximize=False,
         )
-        if r == False:
+        if r == -1:
             # 已在群里
+            textMsg(wxid, "您已在" + obj["content"], id)
+            pass
+        elif r == 0:  # 直接邀请没有二次确认
+            textMsg(wxid, "已邀请您进入" + obj["content"], id)
+            pass
+        elif r == 1:  # 邀请时有二次确认
             pass
     else:
         if wxid not in ignoreIds:
@@ -215,7 +226,7 @@ def inviteGroup(obj, id, wxid, msg):
 # 收到消息
 def recvMsg(obj, id):
     # 当前群消息不处理
-    if "@" in obj["fromGroup"]:
+    if "@chatroom" in obj["fromGroup"]:
         # 推送群到远程数据库，先修改群名
         groupInfo(obj, id)
         return 0
@@ -261,50 +272,14 @@ def addFriend(obj, id):
     wxid = root.getAttribute("fromusername")
     # TODO 判断所有号是否已添加用户
 
+    wxid, remark = FriendSettings.accept_new_friend()
     common.sendWorkwxMsg("微信%s 收到好友请求" % rotot_name)
+    obj = {
+        "content": root.getAttribute("content"),
+        "fromUser": wxid,
+    }
+    inviteGroup(obj, id, wxid, welcome)
     finishProcess(wxid, id)
-    return
-    # 通过名片分享
-    scene = root.getAttribute("scene")
-    if scene == "17":
-        nickname = root.getAttribute("fromnickname")
-        common.sendWorkwxMsg("名片分享好友:%d %s" % (id, nickname))
-        finishProcess(wxid, id)
-        return
-
-    data = alreadyAdd(wxid)
-    if data != None:
-        # 已添加好友
-        finishProcess(wxid, id)
-    else:
-        v3 = root.getAttribute("encryptusername")
-        v4 = root.getAttribute("ticket")
-        res = post_request(23, {"v3": v3, "v4": v4, "permission": 0})
-        # 处理情况
-        process = 0
-        if res["code"] == 1:
-            process = 1
-        else:
-            common.sendWorkwxMsg("添加好友失败:%d" % id)
-            process = 2  # 添加好友失败
-        common.cursor.execute(
-            "update wrobot set process=%s, wxid=%s where id=%s",
-            (process, wxid, id),
-        )
-        if process == 2:
-            return
-        # 判断进群/发送欢迎语
-        time.sleep(random.randint(2200, 3500) / 1000)
-        obj = {
-            "content": root.getAttribute("content"),
-            "fromUser": wxid,
-        }
-        inviteGroup(obj, id, wxid, welcome)
-
-
-# 异常消息
-def unprocessMsg(obj):
-    pass
 
 
 # 发送图片
@@ -361,17 +336,7 @@ def processingMsg():
                     addFriend(obj, data[0])
                     ssec = random.randint(3000, 10000) / 1000
                 elif obj["type"] == 10000:
-                    # 主动添加好友处理
-                    customadd = re.search(
-                        "你已添加了(.*?)，现在可以开始聊天了。", obj["content"]
-                    )
-                    if customadd:
-                        dataadd = alreadyAdd(obj["fromUser"])
-                        if dataadd == None:
-                            textMsg(obj["fromUser"], welcome, data[0])
-                        finishProcess(obj["fromUser"], data[0])
-                    else:
-                        groupInfo(obj, data[0])
+                    groupInfo(obj, data[0])
                 elif obj["type"] == 1:
                     if recvMsg(obj, data[0]) == 1:  # 私聊消息
                         ssec = random.randint(3000, 10000) / 1000

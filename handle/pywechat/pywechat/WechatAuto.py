@@ -635,6 +635,8 @@ class Messages:
                 Messages = Messages[-number:]  # 从后往前倒数number条消息
                 pyautogui.press("End")
                 return Messages, wxid
+            elif voice_call_button.exists():  # 群消息
+                pass
             return [], None
 
         main_window = Tools.open_wechat(is_maximize=False)
@@ -643,6 +645,12 @@ class Messages:
         chat_button.click_input()
         messageList = main_window.child_window(**Main_window.MessageList)
         keys = list(msgs.keys())
+        # 滚动到顶部
+        rec = messageList.rectangle()
+        Tools.random_sleep(min=0.2, max=0.5)
+        mouse.click(coords=(rec.right - 5, rec.top))
+        pyautogui.press("Home")
+        Tools.random_sleep(min=0.2, max=0.6)
         lists = messageList.children()
         user_messages = []
         user_wxids = {}
@@ -3188,8 +3196,9 @@ class FriendSettings:
                     key = child.window_text()
                 else:
                     key = widstr
-                send = main_window.child_window(**Buttons.SendMessage)
-                send.click_input()
+                # 直接发送还会在对话框搜索
+                # send = main_window.child_window(**Buttons.SendMessage)
+                # send.click_input()
                 print("邀请时搜索字段", key)
                 return key, remark
 
@@ -4158,6 +4167,25 @@ class GroupSettings:
         if close_wechat:
             main_window.close()
 
+    def get_group_name(msgs):
+        main_window = Tools.open_wechat(is_maximize=False)
+        main_window.set_focus()
+        chat_button = main_window.child_window(**ToolBar.Chat)
+        chat_button.click_input()
+        messageList = main_window.child_window(**Main_window.MessageList)
+        # 滚动到顶部
+        rec = messageList.rectangle()
+        Tools.random_sleep(min=0.2, max=0.5)
+        mouse.click(coords=(rec.right - 5, rec.top))
+        pyautogui.press("Home")
+        Tools.random_sleep(min=0.2, max=0.6)
+        lists = messageList.children()
+        keys = list(msgs.keys())
+        child = lists[len(keys)-1]
+        child.click_input()
+        return child.window_text()
+        
+
     @staticmethod
     def create_group_chat(
         friends: list[str],
@@ -4290,155 +4318,6 @@ class GroupSettings:
             main_window.click_input()
             if close_wechat:
                 main_window.close()
-
-    @staticmethod
-    def change_my_nickname_in_group(
-        group_name: str,
-        my_nickname: str,
-        search_pages: int = 5,
-        wechat_path: str = None,
-        is_maximize: bool = True,
-        close_wechat: bool = True,
-    ):
-        """
-        该方法用来修改我在本群的昵称\n
-        Args:
-            group_name:\t群聊名称\n
-            my_nickname:\t待修改昵称\n
-            search_pages:\t在会话列表中查询查找好友时滚动列表的次数,默认为10,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-            wechat_path:微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-                这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-                若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-            is_maximize:\t微信界面是否全屏,默认全屏。\n
-            close_wechat:\t任务结束后是否关闭微信,默认关闭\n
-        """
-        group_chat_settings_window, main_window = Tools.open_group_settings(
-            group_name=group_name,
-            wechat_path=wechat_path,
-            is_maximize=is_maximize,
-            search_pages=search_pages,
-        )
-        change_my_nickname_button = group_chat_settings_window.child_window(
-            **Buttons.MyNicknameInGroupButton
-        )
-        change_my_nickname_button.click_input()
-        change_my_nickname_edit = group_chat_settings_window.child_window(
-            control_type="Edit", class_name="EditWnd", framework_id="Win32"
-        )
-        change_my_nickname_edit.click_input()
-        time.sleep(0.5)
-        pyautogui.press("end")
-        time.sleep(0.5)
-        for _ in range(35):
-            pyautogui.press("backspace")
-        time.sleep(0.5)
-        Systemsettings.copy_text_to_windowsclipboard(my_nickname)
-        pyautogui.hotkey("ctrl", "v")
-        pyautogui.press("enter")
-        group_chat_settings_window.close()
-        main_window.click_input()
-        if close_wechat:
-            main_window.close()
-
-    @staticmethod
-    def change_group_remark(
-        group_name: str,
-        group_remark: str,
-        search_pages: int = 5,
-        wechat_path: str = None,
-        is_maximize: bool = True,
-        close_wechat: bool = True,
-    ):
-        """
-        该方法用来修改群聊备注\n
-        Args:
-            group_name:\t群聊名称\n
-            group_remark:\t群聊备注\n
-            search_pages:\t在会话列表中查询查找好友时滚动列表的次数,默认为10,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-            wechat_path:\t微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-                这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-                若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-            is_maximize:\t微信界面是否全屏,默认全屏。\n
-            close_wechat:\t任务结束后是否关闭微信,默认关闭\n
-        """
-        group_chat_settings_window, main_window = Tools.open_group_settings(
-            group_name=group_name,
-            wechat_path=wechat_path,
-            is_maximize=is_maximize,
-            search_pages=search_pages,
-        )
-        change_group_remark_button = group_chat_settings_window.child_window(
-            **Buttons.RemarkButton
-        )
-        change_group_remark_button.click_input()
-        change_group_remark_edit = group_chat_settings_window.child_window(
-            control_type="Edit", class_name="EditWnd", framework_id="Win32"
-        )
-        change_group_remark_edit.click_input()
-        time.sleep(0.5)
-        pyautogui.press("end")
-        time.sleep(0.5)
-        for _ in range(35):
-            pyautogui.press("backspace")
-        time.sleep(0.5)
-        Systemsettings.copy_text_to_windowsclipboard(group_remark)
-        pyautogui.hotkey("ctrl", "v")
-        pyautogui.press("enter")
-        group_chat_settings_window.close()
-        main_window.click_input()
-        if close_wechat:
-            main_window.close()
-
-    @staticmethod
-    def show_group_members_nickname(
-        group_name: str,
-        state: str = "open",
-        search_pages: int = 5,
-        wechat_path: str = None,
-        is_maximize: bool = True,
-        close_wechat: bool = True,
-    ):
-        """
-        该方法用来开启或关闭显示群聊成员名称\n
-        Args:
-            group_name:\t群聊名称\n
-            state:\t取值为open或close,默认值为open,用来决定是否显示群聊成员名称,state为open时执行将开启显示群聊成员名称操作,state为close时执行关闭显示群聊成员名称\n
-            search_pages:\t在会话列表中查询查找好友时滚动列表的次数,默认为10,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-            wechat_path:\t微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-                这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-                若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-            is_maximize:\t微信界面是否全屏,默认全屏。\n
-            close_wechat:\t任务结束后是否关闭微信,默认关闭\n
-        """
-        choices = ["open", "close"]
-        if state not in choices:
-            raise WrongParameterError
-        group_chat_settings_window, main_window = Tools.open_group_settings(
-            group_name=group_name,
-            wechat_path=wechat_path,
-            is_maximize=is_maximize,
-            search_pages=search_pages,
-        )
-        show_group_members_nickname_button = group_chat_settings_window.child_window(
-            title="显示群成员昵称", control_type="CheckBox"
-        )
-        if not show_group_members_nickname_button.get_toggle_state():
-            if state == "open":
-                show_group_members_nickname_button.click_input()
-            if state == "close":
-                print(f"群聊'{group_name}'显示群成员昵称功能未开启,无需关闭!")
-            group_chat_settings_window.close()
-            main_window.click_input()
-            if close_wechat:
-                main_window.close()
-        else:
-            if state == "open":
-                print(f"群聊'{group_name}'显示群成员昵称功能已开启,无需再开启!")
-            if state == "close":
-                show_group_members_nickname_button.click_input()
-            group_chat_settings_window.close()
-            main_window.click_input()
-            main_window.close()
 
     @staticmethod
     def mute_group_notifications(
@@ -4715,14 +4594,14 @@ class GroupSettings:
         )
         children = sel_mem.parent().children()
         print(len(children))
-        if len(children) > 1:# 判断是否在群
+        if len(children) > 1:  # 判断是否在群
             str = children[1].window_text()
             res = re.search(r"\d+", str).group()
             num = int(res)
         if num != len(friends):
             cancel = Add_member_window.child_window(**Buttons.Cancel)
             cancel.click_input()
-            return False
+            return -1
 
         confirm = Add_member_window.child_window(**Buttons.CompleteButton)
         confirm.click_input()
@@ -4730,15 +4609,17 @@ class GroupSettings:
         second_confirm_tips = Add_member_window.child_window(
             **Edits.inviteSecondConfirm
         )
+        second = 0
         if second_confirm_tips.exists():
             second_confirm_cons = second_confirm_tips.parent().parent().children()
             second_confirm_btn = second_confirm_cons[2].children()[0]
             second_confirm_btn.click_input()
             Tools.random_sleep(min=1, max=2)
+            second = 1
         group_chat_settings_window.close()
         if close_wechat:
             main_window.close()
-        return True
+        return second
 
     @staticmethod
     def remove_friend_from_group(
@@ -4804,81 +4685,6 @@ class GroupSettings:
             group_chat_settings_window.close()
             if close_wechat:
                 main_window.close()
-
-    @staticmethod
-    def add_friend_from_group(
-        group_name: str,
-        friend: str,
-        request_content: str = None,
-        search_pages: int = 5,
-        wechat_path: str = None,
-        is_maximize: bool = True,
-        close_wechat: bool = True,
-    ):
-        """
-        该方法用来添加群成员为好友\n
-        Args:
-            group_name:\t群聊名称\n
-            friend:\t待添加群聊成员群聊中的名称\n
-            search_pages:\t在会话列表中查询查找好友时滚动列表的次数,默认为10,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-            wechat_path:\t微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-                这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-                若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-            is_maximize:\t微信界面是否全屏,默认全屏。\n
-            close_wechat:\t任务结束后是否关闭微信,默认关闭\n
-        """
-        group_chat_settings_window, main_window = Tools.open_group_settings(
-            group_name=group_name,
-            wechat_path=wechat_path,
-            is_maximize=is_maximize,
-            search_pages=search_pages,
-        )
-        search = group_chat_settings_window.child_window(
-            title="搜索群成员", control_type="Edit"
-        )
-        search.click_input()
-        Systemsettings.copy_text_to_windowsclipboard(friend)
-        pyautogui.hotkey("ctrl", "v")
-        friend_butotn = group_chat_settings_window.child_window(
-            title=friend, control_type="Button", found_index=1
-        )
-        friend_butotn.double_click_input()
-        contact_window = group_chat_settings_window.child_window(
-            class_name="ContactProfileWnd", framework_id="Win32"
-        )
-        add_to_contacts_button = contact_window.child_window(
-            **Buttons.AddToContactsButton
-        )
-        if add_to_contacts_button.exists():
-            add_to_contacts_button.click_input()
-            add_friend_request_window = main_window.child_window(
-                **Main_window.AddFriendRequestWindow
-            )
-            request_content_edit = add_friend_request_window.child_window(
-                title_re="我是", control_type="Edit"
-            )
-            request_content_edit.click_input()
-            pyautogui.hotkey("ctrl", "a")
-            pyautogui.press("backspace")
-            request_content_edit = add_friend_request_window.child_window(
-                title="", control_type="Edit", found_index=0
-            )
-            Systemsettings.copy_text_to_windowsclipboard(request_content)
-            pyautogui.hotkey("ctrl", "v")
-            confirm_button = add_friend_request_window.child_window(
-                **Buttons.ConfirmButton
-            )
-            confirm_button.click_input()
-            time.sleep(5)
-            if close_wechat:
-                main_window.close()
-        else:
-            group_chat_settings_window.close()
-            if close_wechat:
-                main_window.close()
-            raise AlreadyInContactsError(
-                f"好友'{friend}'已在通讯录中,无需通过该群聊添加！"
-            )
 
     @staticmethod
     def edit_group_notice(
@@ -4974,119 +4780,6 @@ class GroupSettings:
                 main_window.click_input()
                 if close_wechat:
                     main_window.close()
-
-    @staticmethod
-    def get_chat_history(
-        friend: str,
-        number: int = 10,
-        capture_screen: bool = False,
-        folder_path: str = None,
-        search_pages: int = 5,
-        wechat_path: str = None,
-        is_maximize: bool = False,
-        close_wechat: bool = True,
-    ):
-        """
-        该方法用来获取好友或群聊的聊天记录\n
-        Args:
-            friend:\t好友或群聊备注或昵称\n
-            number:\t待获取的聊天记录条数,默认10条\n
-            capture_scren:\t聊天记录是否截屏,默认不截屏\n
-            folder_path:\t存放聊天记录截屏图片的文件夹路径\n
-            search_pages:\t在会话列表中查询查找好友时滚动列表的次数,默认为10,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-            wechat_path:\t微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-                这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-                若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-            is_maximize:微信界面是否全屏,默认全屏。\n
-            close_wechat:任务结束后是否关闭微信,默认关闭\n'
-        """
-        if capture_screen and folder_path:
-            folder_path = re.sub(r"(?<!\\)\\(?!\\)", r"\\\\", folder_path)
-            if not Systemsettings.is_dirctory(folder_path):
-                raise NotFolderError(
-                    r"给定路径不是文件夹!无法保存聊天记录截图,请重新选择文件夹！"
-                )
-
-        def get_info(contentList):
-            content = []
-            messages = contentList.children(title="", control_type="ListItem")
-            who = [
-                message.descendants(control_type="Text")[0].window_text()
-                for message in messages
-            ]
-            time = [
-                message.descendants(control_type="Text")[1].window_text()
-                for message in messages
-            ]
-            for message in messages:
-                if message.window_text() == "[图片]":
-                    content.append("图片消息")
-                elif "视频" in message.window_text():
-                    content.append("视频消息")
-                elif message.window_text() == "[动画表情]":
-                    content.append("动画表情")
-                elif message.window_text() == "[文件]":
-                    filename = message.descendants(control_type="Text")[2].texts()[0]
-                    content.append(f"文件:{filename}")
-                elif "[语音]" in message.window_text():
-                    content.append("语音消息")
-                else:
-                    texts = message.descendants(control_type="Text")
-                    texts = [text.window_text() for text in texts]
-                    if "微信转账" in texts:
-                        index = texts.index("微信转账")
-                        content.append(f"微信转账:{texts[index-2]}:{texts[index-1]}")
-                    else:
-                        content.append(texts[2])
-            chat_history = list(zip(who, time, content))
-            return chat_history
-
-        pages = number // 5 + 2
-        chat_history_window = Tools.open_chat_history(
-            friend=friend,
-            wechat_path=wechat_path,
-            is_maximize=is_maximize,
-            close_wechat=close_wechat,
-            search_pages=search_pages,
-        )[0]
-        rec = chat_history_window.rectangle()
-        mouse.click(coords=(rec.right - 10, rec.bottom - 10))
-        pyautogui.press("End")
-        chat_history = []
-        contentList = chat_history_window.child_window(
-            title="全部", control_type="List"
-        )
-        if not contentList.exists():
-            chat_history_window.close()
-            raise NoChatHistoryError(f"你还未与{friend}聊天,无法获取聊天记录")
-        for _ in range(1, pages + 1):
-            info = get_info(contentList)
-            chat_history.extend(info)
-            pyautogui.keyDown("pageup", _pause=False)
-        pyautogui.press("END")
-        if capture_screen:
-            for i in range(1, pages + 1):
-                chat_history_image = contentList.capture_as_image()
-                if folder_path:
-                    pic_path = os.path.abspath(
-                        os.path.join(folder_path, f"与{friend}的聊天记录{i}.png")
-                    )
-                    chat_history_image.save(pic_path)
-                else:
-                    chat_history_image.save(f"与{friend}的聊天记录{i}.png")
-                pyautogui.keyDown("pageup", _pause=False)
-        if len(chat_history) < number:
-            warn(
-                message=f"你与{friend}的聊天记录不足{number}",
-                category=ChatHistoryNotEnough,
-            )
-            chat_history_json = json.dumps(chat_history, ensure_ascii=False, indent=4)
-        else:
-            chat_history_json = json.dumps(
-                chat_history[0:number], ensure_ascii=False, indent=4
-            )
-        chat_history_window.close()
-        return chat_history_json
 
 
 class Contacts:
