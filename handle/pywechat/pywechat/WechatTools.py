@@ -425,7 +425,9 @@ class Tools:
                 search_result = main_window.child_window(**Main_window.SearchResult)
                 if is_in_searh_result(friend=friend, search_result=search_result):
                     pyautogui.hotkey("enter")
-                    message_list_pane = main_window.child_window(**Main_window.MessageList)
+                    message_list_pane = main_window.child_window(
+                        **Main_window.MessageList
+                    )
                     message_list_pane.set_focus()
                     message_list = message_list_pane.children(control_type="ListItem")
                     chat = message_list[0]
@@ -496,19 +498,6 @@ class Tools:
         否则:返回值为 (None,main_window)只返回主界面\n
         """
 
-        def get_window(friend):
-            message_list = message_list_pane.children(control_type="ListItem")
-            buttons = [friend.children()[0].children()[0] for friend in message_list]
-            friend_button = None
-            for i in range(len(buttons)):
-                if friend == buttons[i].texts()[0]:
-                    friend_button = buttons[i]
-                    break
-            if i == len(buttons) - 1:
-                return friend_button, i
-            else:
-                return friend_button, None
-
         if is_maximize:
             threshold = 12
         if not is_maximize:
@@ -521,133 +510,28 @@ class Tools:
         chat_button.click_input()
         # 先看看当前微信右侧界面是不是聊天界面可能存在不是聊天界面的情况比如是纯白色的微信的icon
         current_chat = main_window.child_window(**Main_window.CurrentChatWindow)
-        if current_chat.exists():  # 如果当前微信主界面右侧是聊天界面，
-            if (
-                current_chat.window_text() == friend
-            ):  # 如果当前主界面是某个好友的聊天界面且聊天界面顶部的名称为好友名称，直接返回结果
-                chat = current_chat
-                chat.click_input()
-                return chat, main_window
-            else:  # 否则在消息列表中查找
-                message_list_pane = main_window.child_window(**Main_window.MessageList)
-                message_list_pane.set_focus()
-                message_list = message_list_pane.children(control_type="ListItem")
-                if len(message_list) == 0:
-                    return None, main_window
-                if (
-                    len(message_list) < threshold
-                ):  # 消息列表中好友数量小于10，无法滚动，直接在消息列表中查找
-                    friend_button, index = get_window(friend)
-                    if friend_button:
-                        if index:
-                            # 最后一个
-                            rec = friend_button.rectangle()
-                            mouse.click(
-                                coords=(int(rec.left + rec.right) // 2, rec.top - 12)
-                            )
-                            chat = main_window.child_window(
-                                title=friend, control_type="Edit"
-                            )
-                        else:
-                            friend_button.click_input()
-                            chat = main_window.child_window(
-                                title=friend, control_type="Edit"
-                            )
-                        return chat, main_window
-                    else:
-                        return None, main_window
-                if (
-                    len(message_list) >= threshold
-                ):  # 消息列表中好友数量大于10，可以滚动，滚动查找
-                    rectangle = message_list_pane.rectangle()
-                    mouse.click(coords=(rectangle.right - 5, rectangle.top + 20))
-                    pyautogui.press("Home")
-                    for _ in range(search_pages):
-                        friend_button, index = get_window(friend)
-                        if friend_button:
-                            if index:
-                                rec = friend_button.rectangle()
-                                mouse.click(
-                                    coords=(
-                                        int(rec.left + rec.right) // 2,
-                                        rec.top - 12,
-                                    )
-                                )
-                                chat = main_window.child_window(
-                                    title=friend, control_type="Edit"
-                                )
-                            else:
-                                chat = main_window.child_window(
-                                    title=friend, control_type="Edit"
-                                )
-                            break
-                        else:
-                            pyautogui.press("pagedown")
-                            time.sleep(0.5)
-                    # 看看是否找到了好友
-                    chat = main_window.child_window(title=friend, control_type="Edit")
-                    if chat.exists():
-                        chat.click_input()
-                        return chat, main_window
-                    else:
-                        return None, main_window
+        if current_chat.exists() and current_chat.window_text() == friend:
+            return current_chat, main_window
 
-        else:  # 右侧不是聊天界面，可能刚进入微信右侧是纯白色icon或者右侧是无法发送消息的公众号界面等，这时直接在消息列表中滚动查找
-            message_list_pane = main_window.child_window(**Main_window.MessageList)
-            message_list_pane.set_focus()
-            message_list = message_list_pane.children(control_type="ListItem")
-            if len(message_list) == 0:
+        message_list_pane = main_window.child_window(**Main_window.MessageList)
+        message_list_pane.set_focus()
+        rectangle = message_list_pane.rectangle()
+        mouse.click(coords=(rectangle.right - 5, rectangle.top + 20))
+        pyautogui.press("Home")
+        message_list = message_list_pane.children(control_type="ListItem")
+        for _ in range(search_pages):
+            for item in message_list:
+                if item.window_text() == friend:
+                    item.click_input()
+                    return item, main_window
+
+            pyautogui.press("pagedown")
+            time.sleep(0.5)
+
+            if len(message_list) < threshold:  # 小于数量直接退出，未找到
                 return None, main_window
-            if len(message_list) < threshold:
-                friend_button, index = get_window(friend)
-                if friend_button:
-                    if index:
-                        rec = friend_button.rectangle()
-                        mouse.click(
-                            coords=(int(rec.left + rec.right) // 2, rec.top - 12)
-                        )
-                        chat = main_window.child_window(
-                            title=friend, control_type="Edit"
-                        )
-                    else:
-                        friend_button.click_input()
-                        chat = main_window.child_window(
-                            title=friend, control_type="Edit"
-                        )
-                    return chat, main_window
-                else:
-                    return None, main_window
-            if len(message_list) >= threshold:
-                rectangle = message_list_pane.rectangle()
-                mouse.click(coords=(rectangle.right - 5, rectangle.top + 20))
-                pyautogui.press("Home")
-                for _ in range(search_pages):
-                    friend_button, index = get_window(friend)
-                    if friend_button:
-                        if index:
-                            rec = friend_button.rectangle()
-                            mouse.click(
-                                coords=(int(rec.left + rec.right) // 2, rec.top - 12)
-                            )
-                            chat = main_window.child_window(
-                                title=friend, control_type="Edit"
-                            )
-                        else:
-                            friend_button.click_input()
-                            chat = main_window.child_window(
-                                title=friend, control_type="Edit"
-                            )
-                        break
-                    else:
-                        pyautogui.press("pagedown")
-                        time.sleep(0.5)
-                mouse.click(coords=(rectangle.right - 5, rectangle.top + 20))
-                pyautogui.press("Home")
-                chat = main_window.child_window(title=friend, control_type="Edit")
-                if chat.exists():
-                    return chat, main_window
-                else:
-                    return None, main_window
+            message_list_pane = main_window.child_window(**Main_window.MessageList)
+            message_list = message_list_pane.children(control_type="ListItem")
 
     @staticmethod
     def open_friend_settings(
@@ -1444,266 +1328,6 @@ def open_wechat(wechat_path: str = None, is_maximize: bool = True):
     else:  # 微信未启动，需要先使用subprocess.Popen启动微信弹出登录界面后点击进入微信
         # 处理登录界面
         return handle_login_window(max_retry_times, retry_interval, is_maximize)
-
-
-def find_friend_in_MessageList(
-    friend: str,
-    wechat_path: str = None,
-    is_maximize: bool = True,
-    search_pages: int = 5,
-):
-    """
-    该函数用于在会话列表中查询是否存在待查询好友。\n
-    Args:
-        friend:\t好友或群聊备注名称,需提供完整名称\n
-        wechat_path:\t微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-            这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-            若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-        is_maximize:\t微信界面是否全屏,默认全屏。\n
-        search_pages:\t在会话列表中查询查找好友时滚动列表的次数,默认为5,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-
-    若存在:返回值为 (chat,main_window) 同时返回好友聊天界面与主界面\n
-    否则:返回值为 (None,main_window)只返回主界面\n
-    """
-
-    def get_window(friend):
-        message_list = message_list_pane.children(control_type="ListItem")
-        buttons = [friend.children()[0].children()[0] for friend in message_list]
-        friend_button = None
-        for i in range(len(buttons)):
-            if friend == buttons[i].texts()[0]:
-                friend_button = buttons[i]
-                break
-        if i == len(buttons) - 1:
-            return friend_button, i
-        else:
-            return friend_button, None
-
-    if is_maximize:
-        threshold = 12
-    if not is_maximize:
-        threshold = 10
-    main_window = Tools.open_wechat(wechat_path=wechat_path, is_maximize=is_maximize)
-    Toolbar = main_window.child_window(**Main_window.Toolbar)
-    chat_button = Toolbar.children(control_type="Button", title="聊天")[0]
-    chat_button.click_input()
-    # 先看看当前微信右侧界面是不是聊天界面可能存在不是聊天界面的情况比如是纯白色的微信的icon
-    current_chat = main_window.child_window(**Main_window.CurrentChatWindow)
-    if current_chat.exists():  # 如果当前微信主界面右侧是聊天界面，
-        if (
-            current_chat.window_text() == friend
-        ):  # 如果当前主界面是某个好友的聊天界面且聊天界面顶部的名称为好友名称，直接返回结果
-            chat = current_chat
-            return chat, main_window
-        else:  # 否则在消息列表滚动中查找
-            message_list_pane = main_window.child_window(**Main_window.MessageList)
-            message_list_pane.set_focus()
-            message_list = message_list_pane.children(control_type="ListItem")
-            if len(message_list) == 0:
-                return None, main_window
-            if len(message_list) < threshold:
-                friend_button, index = get_window(friend)
-                if friend_button:
-                    if index:
-                        # 最后一个
-                        rec = friend_button.rectangle()
-                        mouse.click(
-                            coords=(int(rec.left + rec.right) // 2, rec.top - 12)
-                        )
-                        chat = main_window.child_window(
-                            title=friend, control_type="Edit"
-                        )
-                    else:
-                        friend_button.click_input()
-                        chat = main_window.child_window(
-                            title=friend, control_type="Edit"
-                        )
-
-                    chat.click_input()
-                    return chat, main_window
-                else:
-                    return None, main_window
-            if len(message_list) > threshold:
-                rectangle = message_list_pane.rectangle()
-                mouse.click(coords=(rectangle.right - 5, rectangle.top + 20))
-                pyautogui.press("Home")
-                for _ in range(search_pages):
-                    friend_button, index = get_window(friend)
-                    if friend_button:
-                        if index:
-                            rec = friend_button.rectangle()
-                            mouse.click(
-                                coords=(int(rec.left + rec.right) // 2, rec.top - 12)
-                            )
-                            chat = main_window.child_window(
-                                title=friend, control_type="Edit"
-                            )
-                        else:
-                            friend_button.click_input()
-                            chat = main_window.child_window(
-                                title=friend, control_type="Edit"
-                            )
-                        break
-                    else:
-                        pyautogui.press("pagedown")
-                        time.sleep(0.5)
-                # 看看是否找到
-                chat = main_window.child_window(title=friend, control_type="Edit")
-                if chat.exists():
-                    return chat, main_window
-                else:
-                    return None, main_window
-
-    else:  # 右侧不是聊天界面，可能刚进入微信右侧是纯白色icon或者右侧是无法发送消息的公众号界面等，这时直接在消息列表中滚动查找
-        message_list_pane = main_window.child_window(**Main_window.MessageList)
-        message_list_pane.set_focus()
-        message_list = message_list_pane.children(control_type="ListItem")
-        if len(message_list) == 0:
-            return None, main_window
-        if len(message_list) < threshold:
-            friend_button, index = get_window(friend)
-            if friend_button:
-                if index:
-                    rec = friend_button.rectangle()
-                    mouse.click(coords=(int(rec.left + rec.right) // 2, rec.top - 12))
-                    chat = main_window.child_window(title=friend, control_type="Edit")
-                else:
-                    friend_button.click_input()
-                    chat = main_window.child_window(title=friend, control_type="Edit")
-                return chat, main_window
-            else:
-                return None, main_window
-        if len(message_list) >= threshold:
-            rectangle = message_list_pane.rectangle()
-            mouse.click(coords=(rectangle.right - 5, rectangle.top + 20))
-            pyautogui.press("Home")
-            for _ in range(search_pages):
-                friend_button, index = get_window(friend)
-                if friend_button:
-                    if index:
-                        rec = friend_button.rectangle()
-                        mouse.click(
-                            coords=(int(rec.left + rec.right) // 2, rec.top - 12)
-                        )
-                        chat = main_window.child_window(
-                            title=friend, control_type="Edit"
-                        )
-                    else:
-                        friend_button.click_input()
-                        chat = main_window.child_window(
-                            title=friend, control_type="Edit"
-                        )
-                    break
-                else:
-                    pyautogui.press("pagedown")
-                    time.sleep(0.5)
-            chat = main_window.child_window(title=friend, control_type="Edit")
-            if chat.exists():
-                return chat, main_window
-            else:
-                return None, main_window
-
-
-def open_dialog_window(
-    friend: str,
-    wechat_path: str = None,
-    is_maximize: bool = True,
-    search_pages: int = 5,
-):
-    """
-    该函数用于打开某个好友的聊天窗口\n
-    Args:
-        friend:\t好友或群聊备注名称,需提供完整名称\n
-        wechat_path:\t微信的WeChat.exe文件地址,当微信未登录时,该函数使用此地址启动微信并点击登录完成打开微信界面。\n
-            这里强烈建议将微信路径加入到windows环境变量中,因为该函数默认使用windows环境变量中的Wechat.exe路径启动微信,此时调用该函数无需传入该参数
-            若你没有设置微信的Wechat.exe地址为环境变量,那么你需要传入该文件地址作为参数否则会引发错误无法打开微信！
-        is_maximize:\t微信界面是否全屏,默认全屏。\n
-        search_pages:在会话列表中查询查找好友时滚动列表的次数,默认为5,一次可查询5-12人,当search_pages为0时,直接从顶部搜索栏搜索好友信息打开聊天界面\n
-    """
-
-    def is_in_searh_result(friend, search_result):
-        listitem = search_result.children(control_type="ListItem")
-        names = [item.window_text() for item in listitem]
-        if names[0] == friend:
-            return True
-        else:
-            return False
-
-    # 如果search_pages不为0,即需要在会话列表中滚动查找时，使用find_friend_in_Messagelist方法找到好友,并点击打开对话框
-    if search_pages:
-        chat, main_window = Tools.find_friend_in_MessageList(
-            friend=friend,
-            wechat_path=wechat_path,
-            is_maximize=is_maximize,
-            search_pages=search_pages,
-        )
-        if is_maximize:
-            main_window.maximize()
-        if (
-            chat
-        ):  # chat不为None,即说明find_friend_in_MessageKist找到了聊天窗口chat,直接返回结果
-            return chat, main_window
-        else:  # chat为None没有在会话列表中找到好友,直接在顶部搜索栏中搜索好友
-            # 先点击侧边栏的聊天按钮切回到聊天主界面
-            # 顶部搜索按钮搜索好友
-            search = main_window.child_window(**Main_window.Search).wait(
-                wait_for="visible", retry_interval=0.1, timeout=3
-            )
-            search.click_input()
-            Systemsettings.copy_text_to_windowsclipboard(friend)
-            pyautogui.hotkey("ctrl", "v")
-            time.sleep(1.5)
-            search_result = main_window.child_window(**Main_window.SearchResult)
-            if is_in_searh_result(friend=friend, search_result=search_result):
-                pyautogui.hotkey("enter")
-                chat = main_window.child_window(title=friend, control_type="Edit").wait(
-                    wait_for="visible", retry_interval=0.1, timeout=3
-                )
-                return (
-                    chat,
-                    main_window,
-                )  # 同时返回搜索到的该好友的聊天窗口与主界面！若只需要其中一个需要使用元祖索引获取。
-            else:  # 搜索结果栏中没有关于传入参数friend好友昵称或备注的搜索结果，关闭主界面,引发异常
-                main_window.close()
-                raise NoSuchFriendError
-    else:  # searchpages为0，不在会话列表查找
-        # 这部分代码先判断微信主界面是否可见,如果可见不需要重新打开,这在多个close_wechat为False需要进行来连续操作的方式使用时要用到
-        main_window = Tools.open_wechat(
-            wechat_path=wechat_path, is_maximize=is_maximize
-        )
-        # 先看看当前聊天界面是不是好友的聊天界面
-        current_chat = main_window.child_window(**Main_window.CurrentChatWindow)
-        # 如果当前主界面是某个好友的聊天界面且聊天界面顶部的名称为好友名称，直接返回结果
-        if current_chat.exists() and friend in current_chat.window_text():
-            chat = current_chat
-            chat.click_input()
-            return chat, main_window
-        else:  # 否则直接从顶部搜索栏出搜索结果
-            Toolbar = main_window.child_window(**Main_window.Toolbar)
-            chat_button = Toolbar.children(control_type="Button", title="聊天")[0]
-            chat_button.click_input()
-            time.sleep(1)
-            search = main_window.child_window(**Main_window.Search).wait(
-                wait_for="visible", retry_interval=0.1, timeout=3
-            )
-            search.click_input()
-            Systemsettings.copy_text_to_windowsclipboard(friend)
-            pyautogui.hotkey("ctrl", "v")
-            time.sleep(1.5)
-            search_result = main_window.child_window(**Main_window.SearchResult)
-            if is_in_searh_result(friend=friend, search_result=search_result):
-                pyautogui.hotkey("enter")
-                chat = main_window.child_window(title=friend, control_type="Edit").wait(
-                    wait_for="visible", retry_interval=0.1, timeout=3
-                )
-                return (
-                    chat,
-                    main_window,
-                )  # 同时返回该好友的聊天窗口与主界面！若只需要其中一个需要使用元祖索引获取。
-            else:
-                main_window.close()
-                raise NoSuchFriendError
-
 
 def open_settings(
     wechat_path: str = None, is_maximize: bool = True, close_wechat: bool = True

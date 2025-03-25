@@ -144,7 +144,7 @@ def groupInfo(obj, id):
     # 消息处理完毕
     finishProcess(obj["fromUser"], id)
     if data == None and "@" in obj["fromGroup"]:
-        name = getUnprocessMsgs(id, obj, True)
+        name = unprocessMsgs(id, obj)
         url = notiserver + "wechatgroup/id/update"
         r = common._post(
             url,
@@ -165,93 +165,144 @@ def groupInfo(obj, id):
 
 
 # 获取未处理消息
-def getUnprocessMsgs(id, msg, group=False):
-    # 获取大于obj的全部消息
+def unprocessMsgs(id, base_msg):
+    # 获取大于obj的全部消息，收取到最新排序
     common.cursor.execute(
-        """select * from wrobot where process=0 and type=1 and id>%s and port=%s""",
+        """select * from wrobot where process=0 and type=1 and id>%s and port=%s order by id desc""",
         # """select * from wrobot where process=0 and type=1 and id>%s and port=%s and content not like '%%@chatroom","fromUser":"%%'""",
         (id, common.tcpport),
     )
     data = common.cursor.fetchall()
-    # 用户id：消息列表
-    if group:
-        msg["fromUser"] = msg["fromGroup"]
-    msgs = {msg["fromUser"]: [msg["content"]]}
     max_cnt = 1
+
+    def relation(msg, msgs):
+        if msg["fromGroup"] not in msgs:
+            msgs[msg["fromGroup"]] = [msg["content"]]
+        else:
+            msgs[msg["fromGroup"]].append(msg["content"])
+            global max_cnt
+            max_cnt = len(msgs[msg["fromGroup"]])
+
+    msgs = {}
     for d in data:
         msg = json.loads(d[3])
-        if group:
-            finishProcess(msg["fromUser"], d[0])
-            msg["fromUser"] = msg["fromGroup"]
-        if msg["fromUser"] not in msgs:
-            msgs[msg["fromUser"]] = [msg["content"]]
-        else:
-            msgs[msg["fromUser"]].append(msg["content"])
-            max_cnt = len(msgs[msg["fromUser"]])
-    if group:
-        return GroupSettings.get_group_name(msgs)
-    return Messages.unprocess_new_message(msgs, max_cnt)
+        relation(msg, msgs)
+    relation(base_msg, msgs)
+    # 打开窗口读取列表数据
+    return Messages.unprocess_new_message(msgs, max_cnt), msgs
 
 
 # 邀请进群
 def inviteGroup(obj, id, wxid, msg):
-    if "wxid_" in obj["fromUser"]:
-        # 打开微信获取最新消息
-        wxids = getUnprocessMsgs(id, obj)
-        wxid = wxids[obj["fromUser"]]
     if "谢" in obj["content"] and wxid not in ignoreIds:
         textMsg(wxid, "客气啦~", id)
         return
-    res = parseGroupInfo(obj["content"])
-    if res["code"] == 0:
-        r = GroupSettings.invite_others_to_group(
-            group_name=res["data"],
-            friends=[wxid],
-            is_maximize=False,
+
+    # 打开微信获取最新消息
+    read_msg_list, msgs = unprocessMsgs(id, obj)
+    keys = list(read_msg_list.keys())  # 用户列表名称
+    for index in range(len(keys) - 1, -1, -1):
+        item = read_msg_list[keys[index]]
+        if item['wxid'] == None:  # 处理群
+            # 判断群是否设置
+            common.cursor.execute(
+                "select * from wx_group where name=%s AND port=%s",
+                (keys[index], common.tcpport),
+            )
+            data = common.cursor.fetchone()
+            if data == None:
+                # 查找
+                ids = msgs.keys()
+                for gid in ids:
+                    if "@chatroom" not in gid:
+                        continue
+                    common.cursor.execute(
+                        "select * from wx_group where name=%s AND port=%s",
+                        (keys[index], common.tcpport),
+                    )
+                    data = common.cursor.fetchone()
+                    if data == None:
+                        url = notiserver + "wechatgroup/id/update"
+                        r = common._post(
+                            url,
+                            {
+                                "openid": "true",
+                                "name": keys[index],
+                                "id": gid,
+                                "agent_uid": ower,
+                            },
+                        )
+                        print("设置群成功", r)
+                        break
+        else:  # 处理私聊
+            msg_list = item['list']
+            invalid = True
+            for msg in msg_list:
+                res = parseGroupInfo(msg)
+                if res["code"] == 0:
+                    invalid = False
+                    r = GroupSettings.invite_others_to_group(
+                        group_name=res["data"],
+                        friends=[wxid],
+                        is_maximize=False,
+                    )
+                    if r == -1:
+                        # 已在群里
+                        textMsg(wxid, "您已在" + obj["content"], id)
+                        pass
+                    elif r == 0:  # 直接邀请没有二次确认
+                        textMsg(wxid, "已邀请您进入" + obj["content"], id)
+                        pass
+                    elif r == 1:  # 邀请时有二次确认
+                        pass
+            # TODO 从消息里面查找是否是忽略用户
+            if invalid:
+                textMsg(keys[index], msg, id)
+
+
+def skipGroup(gid, id):
+    common.cursor.execute(
+        "select * from wx_group where gid=%s AND port=%s",
+        (gid, common.tcpport),
+    )
+    data = common.cursor.fetchone()
+    if data != None:  # 不处理群消息
+        seq = '"fromGroup":"' + gid + '","fromUser"'
+        common.cursor.execute(
+            "update wrobot set process=1 where content LIKE CONCAT('%%', %s, '%%') id>=%s AND port=%s",
+            (seq, id, common.tcpport),
         )
-        if r == -1:
-            # 已在群里
-            textMsg(wxid, "您已在" + obj["content"], id)
-            pass
-        elif r == 0:  # 直接邀请没有二次确认
-            textMsg(wxid, "已邀请您进入" + obj["content"], id)
-            pass
-        elif r == 1:  # 邀请时有二次确认
-            pass
-    else:
-        if wxid not in ignoreIds:
-            textMsg(wxid, msg, id)
+        return True
+    return False
 
 
 # 收到消息
 def recvMsg(obj, id):
-    # 当前群消息不处理
-    if "@chatroom" in obj["fromGroup"]:
-        # 推送群到远程数据库，先修改群名
-        groupInfo(obj, id)
+    # 如果已存入数据库则都标记完成
+    if skipGroup(obj["fromGroup"], id):
         return 0
-    else:
-        wxid = obj["fromUser"]
-        if "ping" in obj["content"]:
-            # textMsg(wxid, "pong", id)
-            finishProcess(wxid, id)
-            return 1
-        # 判断是否打招呼内容
-        hello = '"content":"以上是打招呼的内容","fromGroup":"' + obj["fromGroup"] + '"'
-        common.cursor.execute(
-            "select * from wrobot where content LIKE CONCAT('%%', %s, '%%') AND id>%s AND type=10000 AND port=%s",
-            (hello, id, common.tcpport),
-        )
-        data = common.cursor.fetchone()
-        if data != None:
-            finishProcess(obj["fromUser"], id)
-            return 0
-        # 对content字段解析，邀请进群
-        inviteGroup(obj, id, wxid, unknown)
-        common.sendWorkwxMsg("微信%s 收到消息：%s" % (rotot_name, obj["content"]))
 
+    wxid = obj["fromUser"]
+    if "ping" in obj["content"]:
+        # textMsg(wxid, "pong", id)
         finishProcess(wxid, id)
         return 1
+    # 判断是否打招呼内容
+    hello = '"content":"以上是打招呼的内容","fromGroup":"' + obj["fromGroup"] + '"'
+    common.cursor.execute(
+        "select * from wrobot where content LIKE CONCAT('%%', %s, '%%') AND id>%s AND type=10000 AND port=%s",
+        (hello, id, common.tcpport),
+    )
+    data = common.cursor.fetchone()
+    if data != None:
+        finishProcess(obj["fromUser"], id)
+        return 0
+    # 对content字段解析，邀请进群
+    inviteGroup(obj, id, wxid, unknown)
+    common.sendWorkwxMsg("微信%s 收到消息：%s" % (rotot_name, obj["content"]))
+
+    finishProcess(wxid, id)
+    return 1
 
 
 # 是否已添加
@@ -335,8 +386,9 @@ def processingMsg():
                 if obj["type"] == 37:
                     addFriend(obj, data[0])
                     ssec = random.randint(3000, 10000) / 1000
-                elif obj["type"] == 10000:
-                    groupInfo(obj, data[0])
+                # 群消息暂不处理
+                # elif obj["type"] == 10000:
+                #     groupInfo(obj, data[0])
                 elif obj["type"] == 1:
                     if recvMsg(obj, data[0]) == 1:  # 私聊消息
                         ssec = random.randint(3000, 10000) / 1000
