@@ -532,6 +532,7 @@ class Tools:
                 return None, main_window
             message_list_pane = main_window.child_window(**Main_window.MessageList)
             message_list = message_list_pane.children(control_type="ListItem")
+        return None, main_window
 
     @staticmethod
     def open_friend_settings(

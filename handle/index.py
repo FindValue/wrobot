@@ -243,7 +243,7 @@ def inviteGroup(obj, id, wxid, msg):
                     invalid = False
                     r = GroupSettings.invite_others_to_group(
                         group_name=res["data"],
-                        friends=[wxid],
+                        friends=[item['wxid']],
                         is_maximize=False,
                     )
                     if r == -1:
